@@ -1,0 +1,9 @@
+[submodule "jerryscript"]
+	path = third_party/jerryscript
+	url = https://github.com/jerryscript-project/jerryscript
+[submodule "FreeRTOS-Kernel"]
+	path = third_party/FreeRTOS-Kernel
+	url = https://github.com/FreeRTOS/FreeRTOS-Kernel
+[submodule "third_party/fpdoom"]
+	path = third_party/fpdoom
+	url = https://github.com/ilyakurdyukov/fpdoom
