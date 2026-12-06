@@ -6,4 +6,8 @@
 	url = https://github.com/FreeRTOS/FreeRTOS-Kernel
 [submodule "third_party/fpdoom"]
 	path = third_party/fpdoom
-	url = https://github.com/ilyakurdyukov/fpdoom
+    url = https://git.disroot.org/librecat/fpdoom
+    branch = blueos
+[submodule "third_party/picolibc"]
+	path = third_party/picolibc
+	url = https://github.com/picolibc/picolibc

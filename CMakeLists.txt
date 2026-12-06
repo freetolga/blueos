@@ -5,6 +5,7 @@ set(CHIP      0 CACHE STRING "0: detect, 1: SC6531E, 2: SC6531, 3: SC6530")
 set(TWO_STAGE 0 CACHE STRING "0: single stage, 1: two change")
 set(LIBC_SDIO 0 CACHE STRING "0: USB mode, 3: SD card mode")
 set(LTO       0 CACHE STRING "1: enable -flto, 0: disable -flto")
+set(QEMU      0 CACHE STRING "1: build for qemu, 0: build for real hardware")
 
 set(THIRD_PARTY  "${CMAKE_CURRENT_SOURCE_DIR}/third_party/")
 set(FPDOOM_DIR    "${THIRD_PARTY}/fpdoom/")
@@ -62,7 +63,7 @@ endfunction()
 set(LDSCRIPT "${CMAKE_CURRENT_SOURCE_DIR}/sc6531e_fdl.ld")
 set(ARCH_CFLAGS -march=armv5te -mthumb)
 set(ARCH_LFLAGS "")
-if(CHIP EQUAL 2)
+if(CHIP EQUAL 2 OR QEMU EQUAL 1)
     list(APPEND ARCH_LFLAGS -Wl,--defsym,IMAGE_START=0x34000000)
 else()
     list(APPEND ARCH_LFLAGS -Wl,--defsym,IMAGE_START=0x14000000)
@@ -94,6 +95,10 @@ endif()
 if(NOT LTO EQUAL 0)
     list(APPEND COMMON_CFLAGS -flto)
 endif()
+if(NOT QEMU EQUAL 0)
+    list(APPEND COMMON_CFLAGS -DQEMU_BUILD)
+endif()
+
 
 set(COMMON_LFLAGS
     -pie -nostartfiles -nodefaultlibs -nostdlib
