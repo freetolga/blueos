@@ -1,4 +1,5 @@
 #include <stdint.h>
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -46,7 +47,15 @@ typedef struct {
 } lcd_con_t;
 
 static lcd_con_t con;
+char input_box[256] = { '\0' };
+char output_box[256] = { '\0' };
+uint8_t input_read_pos = 0, input_write_pos = 0;
+bool input_ready = false;
+uint8_t output_read_pos = 0, output_write_pos = 0;
 static SemaphoreHandle_t lcd_mutex = NULL;
+static SemaphoreHandle_t input_read_mutex = NULL;
+static SemaphoreHandle_t input_write_mutex = NULL;
+static SemaphoreHandle_t output_write_mutex = NULL;
 
 volatile static void *framebuf_mem = NULL;
 volatile static uint16_t *framebuf = NULL;
@@ -237,8 +246,16 @@ static void vTaskHeartbeat(void *pvParameters) {
 
 void clean_input_box(char *input_box, int n) {
     for(int i = 0; i < n; i++) {
-        input_box[i] = '\0';
+        input_box[i] = '\n';
     }
+}
+
+void input_submit(char c) {
+    input_box[input_write_pos] = c;
+    lcd_putc(c);
+    sys_start_refresh();
+    sys_wait_refresh();
+    input_write_pos++; 
 }
 
 char key_wraparound(const char *key_chars, int *i, int max) {
@@ -259,27 +276,23 @@ char key_wraparound(const char *key_chars, int *i, int max) {
 /* Gorev 2: Keypad olaylarini dinler (daha yuksek oncelikli) */
 static void vTaskKeypad(void *pvParameters) {
     (void)pvParameters;
-    int type, key, prev_key = 0, repeats = 0, n = 0, pending = 0;
-    char input_box[128] = { '\0' };
+    int key, prev_key = 0, repeats = 0, pending = 0;
 
     int wait_ticks = 0;
 
     char c = 0;
     for (;;) {
-        type = sys_event(&key);
-        if (type == EVENT_KEYDOWN && n < 127) {
+        int type = sys_event(&key);
+        if (type == EVENT_KEYDOWN) {
+            // take input mutex
+            if (lcd_mutex != NULL && xTaskGetSchedulerState() == taskSCHEDULER_RUNNING) xSemaphoreTake(lcd_mutex, portMAX_DELAY);
+            if (input_write_mutex != NULL && xTaskGetSchedulerState() == taskSCHEDULER_RUNNING) xSemaphoreTake(input_write_mutex, portMAX_DELAY);
             wait_ticks = 0;
             if (c != 0 && (key != prev_key || pending)) {
-                 input_box[n] = c;
-                 lcd_putc(c);
-                 sys_start_refresh();
-                 sys_wait_refresh();
-                 sys_start_refresh();
-                 sys_wait_refresh();
-                 n+=1; 
-                 repeats = 0; 
-                 wait_ticks = 0; 
-                 pending = 0;
+                input_submit(c);
+                repeats = 0; 
+                wait_ticks = 0; 
+                pending = 0;
             }
             switch (key) {
                case KEYPAD_1: c = key_wraparound(key_1_abc, &repeats, sizeof(key_1_abc)); break;
@@ -293,11 +306,13 @@ static void vTaskKeypad(void *pvParameters) {
                case KEYPAD_9: c = key_wraparound(key_9_abc, &repeats, sizeof(key_9_abc)); break;
                case KEYPAD_RSOFT: c = '\n'; break;
                case KEYPAD_0: c = ' '; break;
-               case KEYPAD_CENTER: lcd_putc('\n'); c = 0; lcd_printf("%s\n", input_box); clean_input_box(input_box, 128); n = 0; break;
+               case KEYPAD_CENTER: input_submit(c); input_submit('\n'); input_ready = true; repeats = 0; wait_ticks = 0; pending = 0; break;
             }
 
             prev_key = key;
             lcd_key_preview(c);
+            if (lcd_mutex != NULL && xTaskGetSchedulerState() == taskSCHEDULER_RUNNING) xSemaphoreGive(lcd_mutex);
+            if (input_write_mutex != NULL && xTaskGetSchedulerState() == taskSCHEDULER_RUNNING) xSemaphoreGive(input_write_mutex);
         } else {
             vTaskDelay(pdMS_TO_TICKS(20));
             wait_ticks += 1;
@@ -306,14 +321,50 @@ static void vTaskKeypad(void *pvParameters) {
     }
 }
 
-static void start_freertos_demo(void) {
+int repl_getc(void) {
+    if(input_read_pos == input_write_pos || input_ready == false) return -1;
+    char c = input_box[input_read_pos];
+    ++input_read_pos;
+    if(input_read_pos == input_write_pos) input_ready = false;
+    return c;
+}
+
+void repl_puts(char *s) {
+    if (output_write_mutex != NULL && xTaskGetSchedulerState() == taskSCHEDULER_RUNNING) xSemaphoreTake(output_write_mutex, portMAX_DELAY);
+    int len = strlen(s);
+    for(uint8_t i = output_write_pos; i < len; ++i) {
+        output_box[i] = s[i];
+    }
+    output_write_pos += len;
+    lcd_printf("%s", s);
+    if (output_write_mutex != NULL && xTaskGetSchedulerState() == taskSCHEDULER_RUNNING) xSemaphoreGive(output_write_mutex);
+}
+
+void repl_putc(char c) {
+    if (output_write_mutex != NULL && xTaskGetSchedulerState() == taskSCHEDULER_RUNNING) xSemaphoreTake(output_write_mutex, portMAX_DELAY);
+    output_box[output_write_pos] = c;
+    output_write_pos += 1;
+    lcd_putc(c);
+    if (output_write_mutex != NULL && xTaskGetSchedulerState() == taskSCHEDULER_RUNNING) xSemaphoreGive(output_write_mutex);
+}
+
+
+
+static void vTaskRepl(void *pvParameters) {
+    js_repl_run();
+}
+
+int main(int argc, char **argv) {
     lcd_system_init();
     lcd_printf("BlueOS v0.0.1\n");
-    lcd_printf(">");
 
     lcd_mutex = xSemaphoreCreateMutex();
+    input_read_mutex = xSemaphoreCreateMutex();
+    input_write_mutex = xSemaphoreCreateMutex();
+    output_write_mutex = xSemaphoreCreateMutex();
 
     xTaskCreate(vTaskKeypad,    "key", 512, NULL, tskIDLE_PRIORITY + 2, NULL);
+    xTaskCreate(vTaskRepl,      "repl", 8192, NULL, tskIDLE_PRIORITY + 2, NULL);
 
     /* Preemptive scheduler baslar, normalde geri donmez */
     vTaskStartScheduler();
@@ -321,45 +372,6 @@ static void start_freertos_demo(void) {
     /* Yetersiz heap varsa buraya duser */
     lcd_printf("Scheduler failed!\n");
     for (;;) {}
-}
-int repl_getc(void) {
-    uint8_t ch;
-    /* fpdoom usbio kullaniyorsan: */
-    if (usb_read(&ch, 1, 1) > 0)
-        return ch;
-    return -1;
-}
-
-void repl_puts(char *s) {
-    lcd_printf(s);
-}
-int main(int argc, char **argv) {
-    int i;
-
-    printf("argc = %i\n", argc);
-    for (i = 0; i < argc; i++)
-        printf("[%i] = %s\n", i, argv[i]);
-
-    if (argc < 2) {
-        static const char * const tab[] = { "fptest", "rtos", NULL };
-        argv = (char **)tab;
-        argc = sizeof(tab) / sizeof(*tab) - 1;
-    }
-
-    while (argc > 1) {
-        js_run_file("main.js");
-        if (!strcmp(argv[1], "rtos")) {
-            start_freertos_demo();
-            argc -= 1; argv += 1;
-        } else if (!strcmp(argv[1], "js")) {
-            js_repl_run();
-            argc -= 1; argv += 1;
-        } else {
-            printf("unknown command (\"%s\")\n", argv[1]);
-            return 1;
-        }
-    }
-    return 0;
 }
 
 void keytrn_init(void) {
