@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.18)
-project(fptest LANGUAGES C ASM)
+project(blueos LANGUAGES C ASM)
 
 set(CHIP      0 CACHE STRING "0: detect, 1: SC6531E, 2: SC6531, 3: SC6530")
 set(TWO_STAGE 0 CACHE STRING "0: single stage, 1: two change")
@@ -26,7 +26,7 @@ add_custom_command(
 )
 add_custom_target(pack_reloc_host DEPENDS "${PACK_RELOC_BIN}")
 
-# 2. Sistem kaynak dosyalari (fptest: SYS_EXTRA = sdio microfat sfc)
+# 2. Sistem kaynak dosyalari (blueos: SYS_EXTRA = sdio microfat sfc)
 set(SYS_SRCS usbio common libc syscomm syscode sdio microfat sfc)
 
 # Kaynak dosya yol cozumleyici (.c veya .s)
@@ -152,10 +152,10 @@ target_compile_options(jerry-core PRIVATE
 target_compile_options(jerry-math PRIVATE
     $<$<COMPILE_LANGUAGE:C>:${COMMON_CFLAGS} -std=c99 -pedantic>
 )
-# 5. fptest.elf hedefi (TWO_STAGE=0)
+# 5. blueos.elf hedefi (TWO_STAGE=0)
 resolve_sys_srcs(RESOLVED_SYS_SRCS start entry ${SYS_SRCS})
 
-add_executable(fptest.elf
+add_executable(blueos.elf
     "${CMAKE_CURRENT_SOURCE_DIR}/main.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/jerry_port.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/setjmp.S"
@@ -163,18 +163,18 @@ add_executable(fptest.elf
     "${CMAKE_CURRENT_SOURCE_DIR}/js_runner.c"
     ${RESOLVED_SYS_SRCS}
 )
-set_target_properties(fptest.elf PROPERTIES SUFFIX "")
+set_target_properties(blueos.elf PROPERTIES SUFFIX "")
 
-target_compile_options(fptest.elf PRIVATE
+target_compile_options(blueos.elf PRIVATE
     $<$<COMPILE_LANGUAGE:C>:${COMMON_CFLAGS} -std=c99 -pedantic>
     $<$<COMPILE_LANGUAGE:ASM>:${ARCH_CFLAGS}>
 )
 
-target_include_directories(fptest.elf PRIVATE "${SYSDIR}")
-target_compile_definitions(fptest.elf PRIVATE EMBEDDED=2)
-target_link_options(fptest.elf PRIVATE ${COMMON_LFLAGS})
+target_include_directories(blueos.elf PRIVATE "${SYSDIR}")
+target_compile_definitions(blueos.elf PRIVATE EMBEDDED=2)
+target_link_options(blueos.elf PRIVATE ${COMMON_LFLAGS})
 
-target_link_libraries(fptest.elf PRIVATE
+target_link_libraries(blueos.elf PRIVATE
     freertos_kernel
     freertos_config
     gcc
@@ -187,26 +187,26 @@ execute_process(
     OUTPUT_VARIABLE LIBGCC_PATH
     OUTPUT_STRIP_TRAILING_WHITESPACE
 )
-target_link_libraries(fptest.elf PRIVATE jerry-core ${LIBGCC_PATH})
+target_link_libraries(blueos.elf PRIVATE jerry-core ${LIBGCC_PATH})
 
-# 6. fptest.bin uretimi (objcopy -j .text + pack_reloc)
-set(FPTEST_REL  "${CMAKE_CURRENT_BINARY_DIR}/fptest.rel")
-set(FPTEST_TEXT "${CMAKE_CURRENT_BINARY_DIR}/fptest.text.bin")
-set(FPTEST_BIN  "${CMAKE_CURRENT_BINARY_DIR}/fptest.bin")
+# 6. blueos.bin uretimi (objcopy -j .text + pack_reloc)
+set(BLUEOS_REL  "${CMAKE_CURRENT_BINARY_DIR}/blueos.rel")
+set(BLUEOS_TEXT "${CMAKE_CURRENT_BINARY_DIR}/blueos.text.bin")
+set(BLUEOS_BIN  "${CMAKE_CURRENT_BINARY_DIR}/blueos.bin")
 
 add_custom_command(
-    OUTPUT "${FPTEST_REL}"
-    COMMAND "${PACK_RELOC_BIN}" "$<TARGET_FILE:fptest.elf>" "${FPTEST_REL}"
-    DEPENDS fptest.elf pack_reloc_host
-    COMMENT "Relocation paketleniyor: fptest.rel"
+    OUTPUT "${BLUEOS_REL}"
+    COMMAND "${PACK_RELOC_BIN}" "$<TARGET_FILE:blueos.elf>" "${BLUEOS_REL}"
+    DEPENDS blueos.elf pack_reloc_host
+    COMMENT "Relocation paketleniyor: blueos.rel"
 )
 
 add_custom_command(
-    OUTPUT "${FPTEST_BIN}"
-    COMMAND "${FPDOOM_OBJCOPY}" -O binary -j .text "$<TARGET_FILE:fptest.elf>" "${FPTEST_TEXT}"
-    COMMAND "${CMAKE_COMMAND}" -E cat "${FPTEST_TEXT}" "${FPTEST_REL}" > "${FPTEST_BIN}"
-    DEPENDS fptest.elf "${FPTEST_REL}"
-    COMMENT "Olusturuluyor: fptest.bin"
+    OUTPUT "${BLUEOS_BIN}"
+    COMMAND "${FPDOOM_OBJCOPY}" -O binary -j .text "$<TARGET_FILE:blueos.elf>" "${BLUEOS_TEXT}"
+    COMMAND "${CMAKE_COMMAND}" -E cat "${BLUEOS_TEXT}" "${BLUEOS_REL}" > "${BLUEOS_BIN}"
+    DEPENDS blueos.elf "${BLUEOS_REL}"
+    COMMENT "Uretiliyor: blueos.bin"
 )
 
-add_custom_target(fptest_bin ALL DEPENDS "${FPTEST_BIN}")
+add_custom_target(blueos_bin ALL DEPENDS "${BLUEOS_BIN}")

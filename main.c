@@ -292,7 +292,8 @@ static void vTaskKeypad(void *pvParameters) {
 
 static void start_freertos_demo(void) {
     lcd_system_init();
-    lcd_printf("FreeRTOS Preemptive\n");
+    lcd_printf("BlueOS v0.0.1\n");
+    lcd_printf(">");
 
     lcd_mutex = xSemaphoreCreateMutex();
 
