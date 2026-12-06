@@ -25,15 +25,15 @@ int cy_old;
 
 
 // the abc mode of all number keys
-char key_1_abc[] = {',', '.', '?', '!', '\'', '\"', '-', '@', ';', '/', '_', '1', -1};
-char key_2_abc[] = {'a', 'b', 'c', '2', -1};
-char key_3_abc[] = {'d', 'e', 'f', '3', -1};
-char key_4_abc[] = {'g', 'h', 'i', '4', -1};
-char key_5_abc[] = {'j', 'k', 'l', '5', -1};
-char key_6_abc[] = {'m', 'n', 'o', '6', -1};
-char key_7_abc[] = {'p', 'q', 'r', 's', '7', -1};
-char key_8_abc[] = {'t', 'u', 'v', '8', -1};
-char key_9_abc[] = {'w', 'x', 'y', 'z', '9', -1};
+char key_1_abc[] = {',', '.', '?', '!', '\'', '\"', '-', '@', ';', '/', '_', '1'};
+char key_2_abc[] = {'a', 'b', 'c', '2'};
+char key_3_abc[] = {'d', 'e', 'f', '3'};
+char key_4_abc[] = {'g', 'h', 'i', '4'};
+char key_5_abc[] = {'j', 'k', 'l', '5'};
+char key_6_abc[] = {'m', 'n', 'o', '6'};
+char key_7_abc[] = {'p', 'q', 'r', 's', '7'};
+char key_8_abc[] = {'t', 'u', 'v', '8'};
+char key_9_abc[] = {'w', 'x', 'y', 'z', '9'};
 
 typedef struct {
     uint8_t *fb;
@@ -241,6 +241,21 @@ void clean_input_box(char *input_box, int n) {
     }
 }
 
+char key_wraparound(const char *key_chars, int *i, int max) {
+    char c;
+    int n = *i;
+    if(n < max) {
+        c = key_chars[n];
+        n += 1;
+    } 
+    else {
+        c = key_chars[0];
+        n = 0;
+    }
+    *i = n;
+    return c;
+}
+
 /* Gorev 2: Keypad olaylarini dinler (daha yuksek oncelikli) */
 static void vTaskKeypad(void *pvParameters) {
     (void)pvParameters;
@@ -267,19 +282,20 @@ static void vTaskKeypad(void *pvParameters) {
                  pending = 0;
             }
             switch (key) {
-               case KEYPAD_1: c = key_1_abc[repeats]; if(key_1_abc[repeats+1] != -1) repeats++; else repeats = 0; break;
-               case KEYPAD_2: c = key_2_abc[repeats]; if(key_2_abc[repeats+1] != -1) repeats++; else repeats = 0; break;
-               case KEYPAD_3: c = key_3_abc[repeats]; if(key_3_abc[repeats+1] != -1) repeats++; else repeats = 0; break;
-               case KEYPAD_4: c = key_4_abc[repeats]; if(key_4_abc[repeats+1] != -1) repeats++; else repeats = 0; break;
-               case KEYPAD_5: c = key_5_abc[repeats]; if(key_5_abc[repeats+1] != -1) repeats++; else repeats = 0; break;
-               case KEYPAD_6: c = key_6_abc[repeats]; if(key_6_abc[repeats+1] != -1) repeats++; else repeats = 0; break;
-               case KEYPAD_7: c = key_7_abc[repeats]; if(key_7_abc[repeats+1] != -1) repeats++; else repeats = 0; break;
-               case KEYPAD_8: c = key_8_abc[repeats]; if(key_8_abc[repeats+1] != -1) repeats++; else repeats = 0; break;
-               case KEYPAD_9: c = key_9_abc[repeats]; if(key_9_abc[repeats+1] != -1) repeats++; else repeats = 0; break;
+               case KEYPAD_1: c = key_wraparound(key_1_abc, &repeats, sizeof(key_1_abc)); break;
+               case KEYPAD_2: c = key_wraparound(key_2_abc, &repeats, sizeof(key_2_abc)); break;
+               case KEYPAD_3: c = key_wraparound(key_3_abc, &repeats, sizeof(key_3_abc)); break;
+               case KEYPAD_4: c = key_wraparound(key_4_abc, &repeats, sizeof(key_4_abc)); break;
+               case KEYPAD_5: c = key_wraparound(key_5_abc, &repeats, sizeof(key_5_abc)); break;
+               case KEYPAD_6: c = key_wraparound(key_6_abc, &repeats, sizeof(key_6_abc)); break;
+               case KEYPAD_7: c = key_wraparound(key_7_abc, &repeats, sizeof(key_7_abc)); break;
+               case KEYPAD_8: c = key_wraparound(key_8_abc, &repeats, sizeof(key_8_abc)); break;
+               case KEYPAD_9: c = key_wraparound(key_9_abc, &repeats, sizeof(key_9_abc)); break;
                case KEYPAD_RSOFT: c = '\n'; break;
                case KEYPAD_0: c = ' '; break;
                case KEYPAD_CENTER: lcd_putc('\n'); c = 0; lcd_printf("%s\n", input_box); clean_input_box(input_box, 128); n = 0; break;
             }
+
             prev_key = key;
             lcd_key_preview(c);
         } else {
