@@ -115,22 +115,32 @@ void lcd_con_init(uint8_t *fb, unsigned w, unsigned h, uint16_t fg, uint16_t bg)
 
 static void lcd_con_scroll(void) {
     unsigned line_h = COZETTE_GLYPH_H;
-    if (con.h <= line_h) {
+    unsigned max_rows = con.h / line_h;
+    if (max_rows <= 1) {
         lcd_con_clear();
         return;
     }
+    unsigned used_h = max_rows * line_h;
     size_t row_bytes = (size_t)con.w * 2;
-    memmove(con.fb, con.fb + row_bytes * line_h, row_bytes * (con.h - line_h));
-    fill_rect_rgb565(0, con.h - line_h, con.w, line_h, con.bg);
-    con.cy = con.h - line_h;
+    memmove(con.fb, con.fb + row_bytes * line_h, row_bytes * (used_h - line_h));
+    fill_rect_rgb565(0, used_h - line_h, con.w, line_h, con.bg);
+    con.cy = (max_rows - 1) * line_h;
 }
 
 static void lcd_con_newline(void) {
+    unsigned line_h = COZETTE_GLYPH_H;
+    unsigned max_rows = con.h / line_h;
     con.cx = 0;
-    if (con.cy + COZETTE_GLYPH_H > con.h) {
+
+    if (max_rows == 0) {
+        con.cy = 0;
+        return;
+    }
+    if (con.cy + line_h < max_rows * line_h) {
+        con.cy += line_h;
+    } else {
         lcd_con_scroll();
     }
-    con.cy += COZETTE_GLYPH_H;
 }
 
 void lcd_putc(char ch) {
