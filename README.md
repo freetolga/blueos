@@ -11,9 +11,18 @@ idk another os for b310e that im making with my own learning
 sudo apt install gcc-arm-none-eabi g++-arm-none-eabi
 ```
 
+### choose one of the I/O modes
 LIBC_SDIO=0 -> usb booting, libc-server console and file access
 LIBC_SDIO=3 -> installation to sd card, sd card file access
+QEMU=1 -> build for qemu
+
+### choose your chip
+CHIP=1-3
+
+### optional flags
+LTO=1 - enables link time optimization(smaller and faster binary)
+
 
 ```
-cmake -B build_sc6530 -S . -DSYSROOT=/usr/arm-none-eabi/  -DTOOLCHAIN=/usr/bin/arm-none-eabi  -DCMAKE_TOOLCHAIN_FILE=./fpdoom-modern.cmake -DLIBC_SDIO=3
+cmake -B build_sc6530_modern -S . -DCMAKE_TOOLCHAIN_FILE=./cmake/fpdoom-modern.cmake -DLIBC_SDIO=3 -DQEMU=1 -DCHIP=3
 ```
