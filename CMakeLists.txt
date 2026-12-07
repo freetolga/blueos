@@ -72,10 +72,9 @@ if(NOT CHIP EQUAL 0)
     list(APPEND ARCH_CFLAGS -DCHIP=${CHIP})
 endif()
 
-set(OPT_FLAG -Oz)
 
 set(COMMON_CFLAGS
-    ${OPT_FLAG}
+    -Os
     -Wall -Wextra -funsigned-char
     -fno-PIE -ffreestanding -fno-strict-aliasing
     -fomit-frame-pointer
