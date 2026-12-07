@@ -14,7 +14,7 @@
 volatile uint32_t ulCriticalNesting = 9999UL;
 
 extern void vPortStartFirstTask(void);
-extern void set_mode_sp(uint32_t cpsr_mode, void *sp);
+extern void set_mode_sp(int cpsr_mode, void *sp);
 
 /* SVC (SWI) modu icin ayri stack (syscode.c IRQ ve SVC'yi ayni sp'ye veriyor) */
 static uint32_t svc_stack[64] __attribute__((aligned(8)));
