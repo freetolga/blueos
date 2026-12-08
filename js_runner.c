@@ -1,95 +1,270 @@
-#include <stdio.h>
 #include <stdint.h>
-#include <stddef.h>
+#include <stdbool.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "sdio.h"
+#include "microfat.h"
 #include "jerryscript.h"
 
-/* Kendi cikti fonksiyonun (printf / lcd_printf) */
-extern int printf(const char *fmt, ...);
+extern void repl_puts(char *s);
+extern void repl_putc(char c);
+extern int lcd_printf(const char *fmt, ...);
 
-#define JS_MAX_FILE_SIZE (64u * 1024u) /* 64 KB statik betik tamponu */
-static jerry_char_t js_src_buf[JS_MAX_FILE_SIZE];
+static fatdata_t g_fat;
+static bool g_sd_ready = false;
 
-static void print_jerry_val(jerry_value_t val) {
-    jerry_value_t str = jerry_value_to_string(val);
-    if (!jerry_value_is_exception(str)) {
-        jerry_char_t buf[128];
-        jerry_size_t sz = jerry_string_to_buffer(str, JERRY_ENCODING_UTF8,
-                                                 buf, sizeof(buf) - 1);
-        buf[sz] = '\0';
-        printf("%s", (const char *)buf);
+static uint8_t g_sd_sec_buf[1024] __attribute__((aligned(32)));
+
+uint8_t *fat_read_sec(fatdata_t *x, uint8_t *buf, uint32_t sector) {
+    if (buf == x->buf && x->buf_pos == sector) {
+        return buf;
     }
-    jerry_value_free(str);
+    int r = sdio_read_block(sector, buf);
+    if (r != 0) {
+        lcd_printf("sd_rd(%lu)=%d\n", (unsigned long)sector, r);
+        if (buf == x->buf) x->buf_pos = ~0u;
+        return NULL;
+    }
+    if (buf == x->buf) {
+        x->buf_pos = sector;
+    }
+    return buf;
 }
 
-static jerry_value_t js_print_handler(const jerry_call_info_t *call_info_p,
-                                      const jerry_value_t args_p[],
-                                      const jerry_length_t args_cnt) {
-    (void)call_info_p;
-    for (jerry_length_t i = 0; i < args_cnt; i++) {
-        if (i > 0) printf(" ");
-        print_jerry_val(args_p[i]);
+bool sd_mount(void) {
+    sdio_init();
+    int r1 = sdcard_init();
+    lcd_printf("sd_init=%d\n", r1);
+    if (r1 != 0) {
+        g_sd_ready = false;
+        return false;
     }
-    printf("\n");
-    return jerry_undefined();
-}
-
-static void register_print(void) {
-    jerry_value_t global = jerry_current_realm();
-    jerry_value_t name   = jerry_string_sz("print");
-    jerry_value_t func   = jerry_function_external(js_print_handler);
-
-    jerry_value_t res = jerry_object_set(global, name, func);
-    jerry_value_free(res);
-    jerry_value_free(func);
-    jerry_value_free(name);
-    jerry_value_free(global);
+    memset(&g_fat, 0, sizeof(g_fat));
+    g_fat.buf = g_sd_sec_buf;
+    int r2 = fat_init(&g_fat, 0);    lcd_printf("fat_init=%d\n", r2);
+    if (r2 != 0) {
+        g_sd_ready = false;
+        return false;
+    }
+    g_sd_ready = true;
+    return true;
 }
 
 int js_run_file(const char *path) {
-    FILE *f = fopen(path, "rb");
-    if (!f) {
-        printf("JS: dosya acilamadi: %s\n", path);
+    if (!g_sd_ready && !sd_mount()) {
+        repl_puts("SD: kart yok veya okunamadi\n");
         return -1;
     }
 
-    fseek(f, 0, SEEK_END);
-    long fsize = ftell(f);
-    fseek(f, 0, SEEK_SET);
-
-    if (fsize <= 0 || (size_t)fsize > JS_MAX_FILE_SIZE) {
-        printf("JS: gecersiz dosya boyutu (%ld)\n", fsize);
-        fclose(f);
+    fat_entry_t *ent = fat_find_path(&g_fat, path);
+    if (!ent || (ent->entry.attr & FAT_ATTR_DIR)) {
+        repl_puts("SD: dosya bulunamadi\n");
         return -1;
     }
 
-    /* libc_server tek seferde max 16 KB (TEMP_BUF_LEN) gonderir; parca parca oku */
-    size_t total = 0;
-    while (total < (size_t)fsize) {
-        size_t chunk = (size_t)fsize - total;
-        if (chunk > 4096) chunk = 4096;
-        size_t n = fread(js_src_buf + total, 1, chunk, f);
-        if (n == 0) break;
-        total += n;
+    uint32_t size = ent->entry.size;
+    if (size == 0 || size > (256u * 1024u)) {
+        repl_puts("SD: gecersiz dosya boyutu\n");
+        return -1;
     }
-    fclose(f);
 
-    jerry_init(JERRY_INIT_EMPTY);
-    register_print();
+uint32_t alloc_size = (size + 511u) & ~511u;
+    uint8_t *buf = malloc(alloc_size + 1u);
+    if (!buf) {
+        repl_puts("SD: bellek yetersiz\n");
+        return -1;
+    }
 
-    jerry_value_t res = jerry_eval(js_src_buf, total, JERRY_PARSE_NO_OPTS);
-    int ret = 0;
+    uint32_t clust = fat_entry_clust(ent);
+    if (fat_read_simple(&g_fat, clust, buf, size) < size) {
+        free(buf);
+        repl_puts("SD: okuma hatasi\n");
+        return -1;
+    }
+    buf[size] = '\0';
+
+    jerry_value_t res = jerry_eval((const jerry_char_t *)buf, size, JERRY_PARSE_NO_OPTS);
+    free(buf);
 
     if (jerry_value_is_exception(res)) {
-        jerry_value_t err = jerry_exception_value(res, true);
-        printf("JS ERR: ");
-        print_jerry_val(err);
-        printf("\n");
-        jerry_value_free(err);
-        ret = -1;
-    } else {
-        jerry_value_free(res);
+        res = jerry_exception_value(res, true);
+        repl_puts("JS Err: ");
     }
 
-    jerry_cleanup();
-    return ret;
+    jerry_value_t str = jerry_value_to_string(res);
+    if (!jerry_value_is_exception(str)) {
+        jerry_char_t out[256];
+        jerry_size_t n = jerry_string_to_buffer(str, JERRY_ENCODING_UTF8, out, sizeof(out) - 1);
+        out[n] = '\0';
+        if (n > 0 && strcmp((char *)out, "undefined") != 0) {
+            repl_puts((char *)out);
+            repl_putc('\n');
+        }
+    }
+
+    jerry_value_free(str);
+    jerry_value_free(res);
+    return 0;
 }
+
+/* JerryScript icinden: load("test.js") */
+static jerry_value_t js_load_handler(const jerry_call_info_t *call_info_p,
+                                     const jerry_value_t args_p[],
+                                     const jerry_length_t args_cnt) {
+    (void)call_info_p;
+    if (args_cnt < 1 || !jerry_value_is_string(args_p[0])) {
+        return jerry_throw_sz(JERRY_ERROR_TYPE, "load(\"dosya.js\")");
+    }
+
+    jerry_char_t path[128];
+    jerry_size_t n = jerry_string_to_buffer(args_p[0], JERRY_ENCODING_UTF8, path, sizeof(path) - 1);
+    path[n] = '\0';
+
+    return jerry_boolean(js_run_file((const char *)path) == 0);
+}
+
+void js_fs_register(void) {
+    jerry_value_t global = jerry_current_realm();
+    jerry_value_t prop = jerry_string_sz("load");
+    jerry_value_t func = jerry_function_external(js_load_handler);
+    jerry_value_t res  = jerry_object_set(global, prop, func);
+    jerry_value_free(res);
+    jerry_value_free(func);
+    jerry_value_free(prop);
+    jerry_value_free(global);
+#if FAT_WRITE
+    prop = jerry_string_sz("save");
+    func = jerry_function_external(js_save_handler);
+    res  = jerry_object_set(global, prop, func);
+    jerry_value_free(res);
+    jerry_value_free(func);
+    jerry_value_free(prop);
+#endif
+}
+
+/* microfat FAT_WRITE icin sektor yazma koprusu */
+#if FAT_WRITE
+extern int sdio_write_block(uint32_t sector, const void *buf); /* sendeki sdio yazma adiyla eslestir */
+
+uint8_t *fat_write_sec(fatdata_t *x, uint8_t *buf, uint32_t sector) {
+    (void)x;
+    if (sdio_write_block(sector, buf) != 0) {
+        return NULL;
+    }
+    return buf;
+}
+
+int js_save_file(const char *path, const char *data, uint32_t len) {
+    if (!g_sd_ready && !sd_mount()) {
+        repl_puts("SD: kart yok veya okunamadi\n");
+        return -1;
+    }
+
+    fat_entry_t *existing = fat_find_path(&g_fat, path);
+    if (existing) {
+        if (existing->entry.attr & FAT_ATTR_DIR) {
+            repl_puts("SD: hedef bir klasor\n");
+            return -1;
+        }
+        fat_delete_entry(&g_fat, existing);
+    }
+
+    const char *slash = strrchr(path, '/');
+    unsigned dir_clust;
+    const char *fname;
+    if (!slash) {
+        dir_clust = g_fat.curdir;
+        fname = path;
+    } else if (slash == path) {
+        dir_clust = g_fat.root;
+        fname = path + 1;
+    } else {
+        size_t dlen = (size_t)(slash - path);
+        if (dlen == 0 || dlen >= 128) return -1;
+        char dirpath[128];
+        memcpy(dirpath, path, dlen);
+        dirpath[dlen] = '\0';
+        dir_clust = fat_dir_clust(&g_fat, dirpath);
+        fname = slash + 1;
+    }
+
+    if (!dir_clust || !fname[0]) {
+        repl_puts("SD: gecersiz yol\n");
+        return -1;
+    }
+
+    fat_entry_t *ent = fat_create_name(&g_fat, dir_clust, fname);
+    if (!ent) {
+        repl_puts("SD: dosya olusturulamadi (8.3 isim kontrol et)\n");
+        return -1;
+    }
+
+    uint32_t sec_per_clust = g_fat.csize;
+    uint32_t clust_bytes = sec_per_clust * 512u;
+    uint32_t cur_clust = 0, prev_clust = 0;
+    uint32_t offset = 0;
+    uint8_t sec_buf[512] __attribute__((aligned(32)));
+
+    while (offset < len) {
+        uint32_t start = 0;
+        cur_clust = fat_alloc_clust(&g_fat, prev_clust, &start);
+        if (cur_clust == FAT_CLUST_ERR || (cur_clust - 2u) >= g_fat.cnum) {
+            repl_puts("SD: cluster ayrilamadi\n");
+            return -1;
+        }
+        if (offset == 0) {
+            ent->entry.clust_hi = (uint16_t)(cur_clust >> 16);
+            ent->entry.clust_lo = (uint16_t)(cur_clust & 0xFFFFu);
+            g_fat.flags |= FAT_FLUSH_BUF1;
+        }
+        prev_clust = cur_clust;
+
+        uint32_t spos = ((cur_clust - 2u) << g_fat.csh) + g_fat.data_seg;
+        for (uint32_t s = 0; s < sec_per_clust && offset < len; s++) {
+            uint32_t chunk = len - offset;
+            if (chunk > 512u) chunk = 512u;
+            memset(sec_buf, 0, sizeof(sec_buf));
+            memcpy(sec_buf, data + offset, chunk);
+            if (!fat_write_sec(&g_fat, sec_buf, spos + s)) {
+                repl_puts("SD: yazma hatasi\n");
+                return -1;
+            }
+            offset += chunk;
+        }
+    }
+
+    ent->entry.size = len;
+    g_fat.flags |= FAT_FLUSH_BUF1;
+    fat_flush_buf1(&g_fat);
+    fat_flush_buf2(&g_fat);
+    return 0;
+}
+
+/* JS: save("test.js", "1 + 2") */
+static jerry_value_t js_save_handler(const jerry_call_info_t *call_info_p,
+                                     const jerry_value_t args_p[],
+                                     const jerry_length_t args_cnt) {
+    (void)call_info_p;
+    if (args_cnt < 2 || !jerry_value_is_string(args_p[0]) || !jerry_value_is_string(args_p[1])) {
+        return jerry_throw_sz(JERRY_ERROR_TYPE, "save(\"dosya.js\", \"kod\")");
+    }
+
+    jerry_char_t path[128];
+    jerry_size_t plen = jerry_string_to_buffer(args_p[0], JERRY_ENCODING_UTF8, path, sizeof(path) - 1);
+    path[plen] = '\0';
+
+    jerry_size_t dlen = jerry_string_length(args_p[1]);
+    char *code = malloc(dlen + 1u);
+    if (!code) {
+        return jerry_throw_sz(JERRY_ERROR_ERROR, "bellek yetersiz");
+    }
+    jerry_size_t actual = jerry_string_to_buffer(args_p[1], JERRY_ENCODING_UTF8,
+                                                 (jerry_char_t *)code, dlen);
+    code[actual] = '\0';
+
+    int ok = js_save_file((const char *)path, code, (uint32_t)actual);
+    free(code);
+    return jerry_boolean(ok == 0);
+}
+#endif

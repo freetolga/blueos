@@ -114,6 +114,7 @@ add_subdirectory("${THIRD_PARTY}/picolibc")
 add_executable(blueos.elf
     "${CMAKE_CURRENT_SOURCE_DIR}/main.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/plot.c"
+    "${CMAKE_CURRENT_SOURCE_DIR}/breakout.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/asmcode.s"
     "${CMAKE_CURRENT_SOURCE_DIR}/syscode.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/syscalls.c"
@@ -123,6 +124,12 @@ add_executable(blueos.elf
     "${CMAKE_CURRENT_SOURCE_DIR}/setjmp.S"
     "${CMAKE_CURRENT_SOURCE_DIR}/js_repl.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/js_runner.c"
+    "${FPDOOM_DIR}/fpdoom/sdio.c"
+    "${FPDOOM_DIR}/fpdoom/microfat.c"
+)
+
+target_include_directories(blueos.elf PRIVATE
+    "${FPDOOM_DIR}/fpdoom/"
 )
 set_target_properties(blueos.elf PROPERTIES SUFFIX "")
 

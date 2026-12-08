@@ -67,6 +67,7 @@ volatile uint8_t input_read_pos = 0, input_write_pos = 0;
 volatile bool input_ready = false;
 volatile uint8_t output_read_pos = 0, output_write_pos = 0;
 volatile SemaphoreHandle_t lcd_mutex = NULL;
+volatile SemaphoreHandle_t keypad_mutex = NULL;
 volatile SemaphoreHandle_t input_read_mutex = NULL;
 volatile SemaphoreHandle_t input_write_mutex = NULL;
 volatile SemaphoreHandle_t output_write_mutex = NULL;
@@ -414,6 +415,30 @@ static void vTaskKeypad(void *pvParameters) {
                 if (lcd_mutex != NULL) xSemaphoreGive(lcd_mutex);
                 continue;
             } 
+            /* LEFT / RIGHT: mevcut satir icinde imlec navigasyonu */
+            if (key == KEYPAD_LEFT || key == KEYPAD_RIGHT) {
+                if (c != 0) {
+                    fill_rect_rgb565(con.cx, con.cy, COZETTE_ADVANCE_X, COZETTE_GLYPH_H, con.bg);
+                    c = 0;
+                    repeats = 0;
+                }
+                if (key == KEYPAD_LEFT && input_write_pos > line_start) {
+                    input_write_pos--;
+                    if (con.cx >= COZETTE_ADVANCE_X) {
+                        con.cx -= COZETTE_ADVANCE_X;
+                    } else if (con.cy >= COZETTE_GLYPH_H) {
+                        con.cy -= COZETTE_GLYPH_H;
+                        con.cx = (con.w / COZETTE_ADVANCE_X - 1) * COZETTE_ADVANCE_X;
+                    }
+                } else if (key == KEYPAD_RIGHT && input_box[input_write_pos] != '\0') {
+                    lcd_putc(input_box[input_write_pos]);
+                    input_write_pos++;
+                }
+                prev_key = 0;
+                if (input_write_mutex != NULL) xSemaphoreGive(input_write_mutex);
+                if (lcd_mutex != NULL) xSemaphoreGive(lcd_mutex);
+                continue;
+            }
             /* RSOFT: once bekleyen onizlemeyi iptal et, yoksa son harfi sil */
             if (key == KEYPAD_RSOFT) {
                 if (c != 0) {
@@ -474,6 +499,9 @@ static void vTaskKeypad(void *pvParameters) {
                     repeats = 0;
                     break;
                 case KEYPAD_CENTER: {
+                    while (input_box[input_write_pos] != '\0') {
+                        input_write_pos++;
+                    }
                     uint8_t len = (uint8_t)(input_write_pos - line_start);
                     if (len > 0) {
                         for (uint8_t i = 0; i < len; i++) {
@@ -578,6 +606,7 @@ int main(int argc, char **argv) {
     lcd_printf("BlueOS v0.0.1\n");
 
     lcd_mutex = xSemaphoreCreateMutex();
+    keypad_mutex = xSemaphoreCreateMutex();
     input_read_mutex = xSemaphoreCreateMutex();
     input_write_mutex = xSemaphoreCreateMutex();
     output_write_mutex = xSemaphoreCreateMutex();
