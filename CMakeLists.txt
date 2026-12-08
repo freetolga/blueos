@@ -10,22 +10,10 @@ set(QEMU      0 CACHE STRING "1: build for qemu, 0: build for real hardware")
 set(THIRD_PARTY  "${CMAKE_CURRENT_SOURCE_DIR}/third_party/")
 set(FPDOOM_DIR    "${THIRD_PARTY}/fpdoom/")
 set(SYSDIR        "${THIRD_PARTY}/fpdoom/fpdoom/")
-set(PACK_RELOC_SRC "${FPDOOM_DIR}/pack_reloc/pack_reloc.c")
-set(PACK_RELOC_BIN "${CMAKE_CURRENT_BINARY_DIR}/pack_reloc")
 
 if(NOT HOST_CC)
     set(HOST_CC "cc")
 endif()
-
-# 1. Host uzerinde pack_reloc derle (pack_reloc/Makefile esdegeri)
-add_custom_command(
-    OUTPUT "${PACK_RELOC_BIN}"
-    COMMAND "${HOST_CC}" -s -O2 -Wall -Wextra -std=c99 -pedantic -Wno-unused
-            "${PACK_RELOC_SRC}" -o "${PACK_RELOC_BIN}"
-    DEPENDS "${PACK_RELOC_SRC}"
-    COMMENT "Derleniyor (HOST): pack_reloc"
-)
-add_custom_target(pack_reloc_host DEPENDS "${PACK_RELOC_BIN}")
 
 # 2. Sistem kaynak dosyalari (blueos: SYS_EXTRA = sdio microfat sfc)
 set(SYS_SRCS usbio common libc syscomm syscode sdio microfat sfc)
@@ -60,14 +48,10 @@ function(resolve_sys_srcs out_var)
 endfunction()
 
 # 3. Hedef mimari, linker script ve bayraklar
-set(LDSCRIPT "${CMAKE_CURRENT_SOURCE_DIR}/sc6531e_fdl.ld")
+set(LDSCRIPT "${CMAKE_CURRENT_SOURCE_DIR}/sc6531e_picolibc.ld")
 set(ARCH_CFLAGS -march=armv5te -mthumb)
 set(ARCH_LFLAGS "")
-if(CHIP EQUAL 2 OR QEMU EQUAL 1)
-    list(APPEND ARCH_LFLAGS -Wl,--defsym,IMAGE_START=0x34000000)
-else()
-    list(APPEND ARCH_LFLAGS -Wl,--defsym,IMAGE_START=0x14000000)
-endif()
+list(APPEND ARCH_LFLAGS -Wl,--defsym,IMAGE_START=0x34000000)
 if(NOT CHIP EQUAL 0)
     list(APPEND ARCH_CFLAGS -DCHIP=${CHIP})
 endif()
@@ -193,23 +177,15 @@ execute_process(
 )
 target_link_libraries(blueos.elf PRIVATE jerry-core ${LIBGCC_PATH})
 
-# 6. blueos.bin uretimi (objcopy -j .text + pack_reloc)
-set(BLUEOS_REL  "${CMAKE_CURRENT_BINARY_DIR}/blueos.rel")
+# 6. blueos.bin uretimi (objcopy -j .text)
 set(BLUEOS_TEXT "${CMAKE_CURRENT_BINARY_DIR}/blueos.text.bin")
 set(BLUEOS_BIN  "${CMAKE_CURRENT_BINARY_DIR}/blueos.bin")
 
 add_custom_command(
-    OUTPUT "${BLUEOS_REL}"
-    COMMAND "${PACK_RELOC_BIN}" "$<TARGET_FILE:blueos.elf>" "${BLUEOS_REL}"
-    DEPENDS blueos.elf pack_reloc_host
-    COMMENT "Relocation paketleniyor: blueos.rel"
-)
-
-add_custom_command(
     OUTPUT "${BLUEOS_BIN}"
     COMMAND "${FPDOOM_OBJCOPY}" -O binary -j .text "$<TARGET_FILE:blueos.elf>" "${BLUEOS_TEXT}"
-    COMMAND "${CMAKE_COMMAND}" -E cat "${BLUEOS_TEXT}" "${BLUEOS_REL}" > "${BLUEOS_BIN}"
-    DEPENDS blueos.elf "${BLUEOS_REL}"
+    COMMAND "${CMAKE_COMMAND}" -E cat "${BLUEOS_TEXT}" "$<TARGET_FILE:blueos.elf>" > "${BLUEOS_BIN}"
+    DEPENDS blueos.elf
     COMMENT "Uretiliyor: blueos.bin"
 )
 
