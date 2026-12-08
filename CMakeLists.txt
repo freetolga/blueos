@@ -9,43 +9,11 @@ set(QEMU      0 CACHE STRING "1: build for qemu, 0: build for real hardware")
 
 set(THIRD_PARTY  "${CMAKE_CURRENT_SOURCE_DIR}/third_party/")
 set(FPDOOM_DIR    "${THIRD_PARTY}/fpdoom/")
-set(SYSDIR        "${THIRD_PARTY}/fpdoom/fpdoom/")
 
 if(NOT HOST_CC)
     set(HOST_CC "cc")
 endif()
 
-# 2. Sistem kaynak dosyalari (blueos: SYS_EXTRA = sdio microfat sfc)
-set(SYS_SRCS usbio common libc syscomm syscode sdio microfat sfc)
-
-# Kaynak dosya yol cozumleyici (.c veya .s)
-function(resolve_sys_srcs out_var)
-    set(_res "")
-    foreach(_name ${ARGN})
-        set(_found "")
-        if(T117 EQUAL 1)
-            foreach(_ext c s)
-                if(EXISTS "${SYSDIR_T117}/${_name}.${_ext}")
-                    set(_found "${SYSDIR_T117}/${_name}.${_ext}")
-                    break()
-                endif()
-            endforeach()
-        endif()
-        if(_found STREQUAL "")
-            foreach(_ext c s)
-                if(EXISTS "${SYSDIR}/${_name}.${_ext}")
-                    set(_found "${SYSDIR}/${_name}.${_ext}")
-                    break()
-                endif()
-            endforeach()
-        endif()
-        if(_found STREQUAL "")
-            message(FATAL_ERROR "Sistem kaynak dosyasi bulunamadi: ${_name}")
-        endif()
-        list(APPEND _res "${_found}")
-    endforeach()
-    set(${out_var} "${_res}" PARENT_SCOPE)
-endfunction()
 
 # 3. Hedef mimari, linker script ve bayraklar
 set(LDSCRIPT "${CMAKE_CURRENT_SOURCE_DIR}/sc6531e_picolibc.ld")
@@ -65,7 +33,6 @@ set(COMMON_CFLAGS
     -ffunction-sections -fdata-sections
     -fno-unwind-tables -fno-asynchronous-unwind-tables
     -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0
-    -isystem "${SYSDIR}/include"
     ${ARCH_CFLAGS}
 )
 
@@ -98,7 +65,6 @@ set(COMMON_LFLAGS
 add_library(freertos_config INTERFACE)
 target_include_directories(freertos_config SYSTEM INTERFACE
     "${CMAKE_CURRENT_SOURCE_DIR}/include"
-    "${SYSDIR}"
 )
 target_compile_options(freertos_config INTERFACE
     $<$<COMPILE_LANGUAGE:C>:${COMMON_CFLAGS}>
@@ -140,16 +106,22 @@ target_compile_options(jerry-core PRIVATE
 target_compile_options(jerry-math PRIVATE
     $<$<COMPILE_LANGUAGE:C>:${COMMON_CFLAGS} -std=c99 -pedantic>
 )
-# 5. blueos.elf hedefi (TWO_STAGE=0)
-resolve_sys_srcs(RESOLVED_SYS_SRCS start entry ${SYS_SRCS})
 
+# 4c. picolibc
+set(__THREAD_LOCAL_STORAGE 0)
+add_subdirectory("${THIRD_PARTY}/picolibc")
+# 5. blueos.elf hedefi (TWO_STAGE=0)
 add_executable(blueos.elf
     "${CMAKE_CURRENT_SOURCE_DIR}/main.c"
+    "${CMAKE_CURRENT_SOURCE_DIR}/asmcode.s"
+    "${CMAKE_CURRENT_SOURCE_DIR}/syscode.c"
+    "${CMAKE_CURRENT_SOURCE_DIR}/syscalls.c"
+    "${CMAKE_CURRENT_SOURCE_DIR}/syscomm.c"
+    "${CMAKE_CURRENT_SOURCE_DIR}/start.s"
     "${CMAKE_CURRENT_SOURCE_DIR}/jerry_port.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/setjmp.S"
     "${CMAKE_CURRENT_SOURCE_DIR}/js_repl.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/js_runner.c"
-    ${RESOLVED_SYS_SRCS}
 )
 set_target_properties(blueos.elf PROPERTIES SUFFIX "")
 
@@ -158,7 +130,6 @@ target_compile_options(blueos.elf PRIVATE
     $<$<COMPILE_LANGUAGE:ASM>:${ARCH_CFLAGS}>
 )
 
-target_include_directories(blueos.elf PRIVATE "${SYSDIR}")
 target_compile_definitions(blueos.elf PRIVATE EMBEDDED=2)
 target_link_options(blueos.elf PRIVATE ${COMMON_LFLAGS})
 
@@ -166,6 +137,8 @@ target_link_libraries(blueos.elf PRIVATE
     freertos_kernel
     freertos_config
     gcc
+    c
+    m
     jerry-core
 )
 

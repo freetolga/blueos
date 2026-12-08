@@ -74,7 +74,7 @@ void sys_init(void);
 void sys_start(void);
 int sys_event(int *rkey);
 void sys_brightness(unsigned val);
-void sys_framebuffer(void *base);
+void sys_framebuffer(volatile void *base);
 void sys_start_refresh(void);
 void sys_wait_refresh(void);
 __attribute__((noreturn))

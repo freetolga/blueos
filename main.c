@@ -7,7 +7,6 @@
 #include <string.h>
 #include "syscode.h"
 #include "cozette-latin.h"
-#include "usbio.h"
 
 #include "FreeRTOS.h"
 #include "task.h"
@@ -46,19 +45,55 @@ typedef struct {
     uint16_t bg;
 } lcd_con_t;
 
-static lcd_con_t con;
-char input_box[256] = { '\0' };
-char output_box[256] = { '\0' };
-uint8_t input_read_pos = 0, input_write_pos = 0;
-bool input_ready = false;
-uint8_t output_read_pos = 0, output_write_pos = 0;
-static SemaphoreHandle_t lcd_mutex = NULL;
-static SemaphoreHandle_t input_read_mutex = NULL;
-static SemaphoreHandle_t input_write_mutex = NULL;
-static SemaphoreHandle_t output_write_mutex = NULL;
+volatile uint16_t gpio_data[16];
+volatile lcd_con_t con;
+volatile char input_box[256] = { '\0' };
+volatile char output_box[256] = { '\0' };
+volatile uint8_t input_read_pos = 0, input_write_pos = 0;
+volatile bool input_ready = false;
+volatile uint8_t output_read_pos = 0, output_write_pos = 0;
+volatile SemaphoreHandle_t lcd_mutex = NULL;
+volatile SemaphoreHandle_t input_read_mutex = NULL;
+volatile SemaphoreHandle_t input_write_mutex = NULL;
+volatile SemaphoreHandle_t output_write_mutex = NULL;
 
-volatile static void *framebuf_mem = NULL;
-volatile static uint16_t *framebuf = NULL;
+volatile void *framebuf_mem = NULL;
+volatile uint16_t *framebuf = NULL;
+
+extern void sys_prep_vectors(uint32_t *ttb);
+extern void sys_set_handlers(void);
+
+static void mmu_init(void) {
+    const uint32_t fw_addr  = 0x30000000u;
+    const uint32_t ram_addr = 0x34000000u;
+    const uint32_t ram_size = 4u << 20; /* 4 MB PSRAM */
+    volatile uint32_t *tab  = (volatile uint32_t *)(ram_addr + ram_size - 0x4000u);
+    const uint32_t ro_domain = 1u << 5;
+    const uint32_t cb        = 3u << 2; /* cached + buffered */
+
+    /* IRAM 1..3 ac (vektorler 0x40019000 adresine kopyalanacak) */
+    *(volatile uint32_t *)0x8b0001a0u |= 7u << 19;
+
+    unsigned i;
+    for (i = 0; i < 0x40; i++)
+        tab[i] = (i << 20) | ro_domain | 0x12u;
+    for (; i < 0x901; i++)
+        tab[i] = (i << 20) | (3u << 10) | 0x12u;
+    for (; i < 0x1000; i++)
+        tab[i] = 0u;
+
+    tab[CHIPRAM_ADDR >> 20] |= cb;
+    for (i = 0; i < (ram_size >> 20); i++)
+        tab[(ram_addr >> 20) | i] |= cb;
+
+    for (i = 0; i < 16; i++) {
+        uint32_t j = (fw_addr >> 20) + i;
+        tab[j] = (j << 20) | ro_domain | cb | 0x12u;
+    }
+
+    enable_mmu((uint32_t *)tab, 0x57u);
+    sys_prep_vectors((uint32_t *)tab);
+}
 
 void lcd_appinit(void) {
     struct sys_display *disp = &sys_data.display;
@@ -365,6 +400,15 @@ static void vTaskRepl(void *pvParameters) {
 }
 
 int main(int argc, char **argv) {
+    mmu_init();
+    sys_data.brightness = 50;
+    sys_data.charge     = -1;
+    sys_data.spi_mode   = 3;
+    sys_data.bl_gpio    = 0xff;
+    sys_data.page_reset = 0xff;
+    
+    scan_firmware(0); /* gercek B310E'de 0x30000000 */
+    sys_init();
     lcd_system_init();
     lcd_printf("BlueOS v0.0.1\n");
 
