@@ -20,9 +20,11 @@ enum { KEYPAD_ENUM(X) };
 #undef X
 
 #define DEL 0x7F
+#define MOD_SHIFT (1u << 0) /* # tusu: buyuk harf */
+#define MOD_SYM   (1u << 1) /* * tusu: JS sembolleri */
+
 int cx_old;
 int cy_old;
-
 
 // the abc mode of all number keys
 char key_1_abc[] = {',', '.', '?', '!', '\'', '\"', '-', '@', ';', '/', '_', '1'};
@@ -34,6 +36,17 @@ char key_6_abc[] = {'m', 'n', 'o', '6'};
 char key_7_abc[] = {'p', 'q', 'r', 's', '7'};
 char key_8_abc[] = {'t', 'u', 'v', '8'};
 char key_9_abc[] = {'w', 'x', 'y', 'z', '9'};
+
+// the JS symbol mode of all number keys
+static const char key_1_sym[] = {'(', ')', '{', '}'};
+static const char key_2_sym[] = {'[', ']', '<', '>'};
+static const char key_3_sym[] = {'=', '+', '-', '*'};
+static const char key_4_sym[] = {'/', '%', '!', '?'};
+static const char key_5_sym[] = {'&', '|', '^', '~'};
+static const char key_6_sym[] = {';', ':', ',', '.'};
+static const char key_7_sym[] = {'"', '\'', '`', '\\'};
+static const char key_8_sym[] = {'_', '$', '@', '#'};
+static const char key_9_sym[] = {'0', '1', '2', '3', '4', '5', '6', '7', '8', '9'};
 
 typedef struct {
     uint8_t *fb;
@@ -62,7 +75,6 @@ volatile uint16_t *framebuf = NULL;
 
 extern void sys_prep_vectors(uint32_t *ttb);
 extern void sys_set_handlers(void);
-
 
 #define SC6530_CLK_CFG_REG (*(volatile uint32_t *)0x8b000040u)
 
@@ -288,7 +300,6 @@ int lcd_printf(const char *fmt, ...) {
         lcd_putc(buf[i]);
     }
 
-
     if (lcd_mutex != NULL && xTaskGetSchedulerState() == taskSCHEDULER_RUNNING)
         xSemaphoreGive(lcd_mutex);
 
@@ -332,7 +343,7 @@ static void vTaskRefresh(void *pvParameters) {
 }
 
 void clean_input_box(char *input_box, int n) {
-    for(int i = 0; i < n; i++) {
+    for (int i = 0; i < n; i++) {
         input_box[i] = '\n';
     }
 }
@@ -340,7 +351,7 @@ void clean_input_box(char *input_box, int n) {
 void input_submit(char c) {
     input_box[input_write_pos] = c;
     lcd_putc(c);
-    input_write_pos++; 
+    input_write_pos++;
 }
 
 char key_wraparound(const char *key_chars, int *i, int max) {
@@ -367,6 +378,7 @@ static void lcd_backspace(void) {
 static void vTaskKeypad(void *pvParameters) {
     (void)pvParameters;
     int key, prev_key = 0, repeats = 0, wait_ticks = 0;
+    uint8_t modmask = 0;
     char c = 0;
 
     for (;;) {
@@ -394,6 +406,21 @@ static void vTaskKeypad(void *pvParameters) {
                 continue;
             }
 
+            /* * : JS sembol modu, # : buyuk harf modu */
+            if (key == KEYPAD_STAR || key == KEYPAD_HASH) {
+                if (c != 0) {
+                    input_submit(c);
+                    c = 0;
+                    repeats = 0;
+                }
+                if (key == KEYPAD_STAR) modmask ^= MOD_SYM;
+                if (key == KEYPAD_HASH) modmask ^= MOD_SHIFT;
+                prev_key = 0;
+                if (input_write_mutex != NULL) xSemaphoreGive(input_write_mutex);
+                if (lcd_mutex != NULL) xSemaphoreGive(lcd_mutex);
+                continue;
+            }
+
             /* Farkli bir tusa basildiysa bekleyen karakteri onayla */
             if (c != 0 && key != prev_key) {
                 input_submit(c);
@@ -401,22 +428,26 @@ static void vTaskKeypad(void *pvParameters) {
                 repeats = 0;
             }
 
+#define PICK_KEY(abc, sym) \
+    ((modmask & MOD_SYM) \
+        ? key_wraparound(sym, &repeats, sizeof(sym)) \
+        : key_wraparound(abc, &repeats, sizeof(abc)))
+
             switch (key) {
-                case KEYPAD_1: c = key_wraparound(key_1_abc, &repeats, sizeof(key_1_abc)); break;
-                case KEYPAD_2: c = key_wraparound(key_2_abc, &repeats, sizeof(key_2_abc)); break;
-                case KEYPAD_3: c = key_wraparound(key_3_abc, &repeats, sizeof(key_3_abc)); break;
-                case KEYPAD_4: c = key_wraparound(key_4_abc, &repeats, sizeof(key_4_abc)); break;
-                case KEYPAD_5: c = key_wraparound(key_5_abc, &repeats, sizeof(key_5_abc)); break;
-                case KEYPAD_6: c = key_wraparound(key_6_abc, &repeats, sizeof(key_6_abc)); break;
-                case KEYPAD_7: c = key_wraparound(key_7_abc, &repeats, sizeof(key_7_abc)); break;
-                case KEYPAD_8: c = key_wraparound(key_8_abc, &repeats, sizeof(key_8_abc)); break;
-                case KEYPAD_9: c = key_wraparound(key_9_abc, &repeats, sizeof(key_9_abc)); break;
+                case KEYPAD_1: c = PICK_KEY(key_1_abc, key_1_sym); break;
+                case KEYPAD_2: c = PICK_KEY(key_2_abc, key_2_sym); break;
+                case KEYPAD_3: c = PICK_KEY(key_3_abc, key_3_sym); break;
+                case KEYPAD_4: c = PICK_KEY(key_4_abc, key_4_sym); break;
+                case KEYPAD_5: c = PICK_KEY(key_5_abc, key_5_sym); break;
+                case KEYPAD_6: c = PICK_KEY(key_6_abc, key_6_sym); break;
+                case KEYPAD_7: c = PICK_KEY(key_7_abc, key_7_sym); break;
+                case KEYPAD_8: c = PICK_KEY(key_8_abc, key_8_sym); break;
+                case KEYPAD_9: c = PICK_KEY(key_9_abc, key_9_sym); break;
                 case KEYPAD_0:
                     input_submit(' ');
                     c = 0;
                     repeats = 0;
                     break;
-                case KEYPAD_RSOFT:
                 case KEYPAD_CENTER:
                     input_submit('\n');
                     input_ready = true;
@@ -425,6 +456,11 @@ static void vTaskKeypad(void *pvParameters) {
                     break;
                 default:
                     break;
+            }
+#undef PICK_KEY
+
+            if (!(modmask & MOD_SYM) && (modmask & MOD_SHIFT) && c >= 'a' && c <= 'z') {
+                c = (char)(c - ('a' - 'A'));
             }
 
             prev_key = key;
@@ -466,7 +502,7 @@ int repl_getc(void) {
 void repl_puts(char *s) {
     if (output_write_mutex != NULL && xTaskGetSchedulerState() == taskSCHEDULER_RUNNING) xSemaphoreTake(output_write_mutex, portMAX_DELAY);
     int len = strlen(s);
-    for(uint8_t i = output_write_pos; i < len; ++i) {
+    for (uint8_t i = output_write_pos; i < len; ++i) {
         output_box[i] = s[i];
     }
     output_write_pos += len;
@@ -482,23 +518,26 @@ void repl_putc(char c) {
     if (output_write_mutex != NULL && xTaskGetSchedulerState() == taskSCHEDULER_RUNNING) xSemaphoreGive(output_write_mutex);
 }
 
-
-
 static void vTaskRepl(void *pvParameters) {
+    (void)pvParameters;
     js_repl_run();
 }
 
 int main(int argc, char **argv) {
+    (void)argc;
+    (void)argv;
+
     mmu_init();
     sys_data.brightness = 50;
     sys_data.charge     = -1;
     sys_data.spi_mode   = 3;
     sys_data.bl_gpio    = 0xff;
     sys_data.page_reset = 0xff;
-    
+
     uint32_t fw_first = *(volatile uint32_t *)0x30000000u;
     intptr_t fw_addr  = (fw_first == 0u || fw_first == 0xffffffffu) ? 0 : 0x30000000;
-    scan_firmware(fw_addr);    sys_init();
+    scan_firmware(fw_addr);
+    sys_init();
     sys_set_handlers();
     lcd_system_init();
     lcd_printf("BlueOS v0.0.1\n");
