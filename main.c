@@ -7,6 +7,7 @@
 #include <string.h>
 #include "syscode.h"
 #include "cozette-latin.h"
+#include "plot.h"
 
 #include "FreeRTOS.h"
 #include "task.h"
@@ -573,6 +574,7 @@ int main(int argc, char **argv) {
     sys_init();
     sys_set_handlers();
     lcd_system_init();
+    plot_init((uint8_t *)framebuf, 128, 160);
     lcd_printf("BlueOS v0.0.1\n");
 
     lcd_mutex = xSemaphoreCreateMutex();

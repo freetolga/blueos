@@ -113,6 +113,7 @@ add_subdirectory("${THIRD_PARTY}/picolibc")
 # 5. blueos.elf hedefi (TWO_STAGE=0)
 add_executable(blueos.elf
     "${CMAKE_CURRENT_SOURCE_DIR}/main.c"
+    "${CMAKE_CURRENT_SOURCE_DIR}/plot.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/asmcode.s"
     "${CMAKE_CURRENT_SOURCE_DIR}/syscode.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/syscalls.c"

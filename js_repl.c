@@ -3,6 +3,7 @@
 #include <stddef.h>
 #include <string.h>
 #include "jerryscript.h"
+#include "plot.h"
 
 /* --- Kendi donanim I/O fonksiyonlarini buraya bagla --- */
 extern int  repl_getc(void);          /* 1 bayt oku (bloklayici) */
@@ -80,6 +81,7 @@ static size_t read_line(char *buf, size_t max_len) {
 void js_repl_run(void) {
     char line[256];
     jerry_init(JERRY_INIT_EMPTY);
+    plot_register_js();
 
     for (;;) {
         repl_puts("js> ");
