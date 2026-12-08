@@ -352,6 +352,18 @@ char key_wraparound(const char *key_chars, int *i, int max) {
     return c;
 }
 
+static void lcd_backspace(void) {
+    if (con.cx >= COZETTE_ADVANCE_X) {
+        con.cx -= COZETTE_ADVANCE_X;
+    } else if (con.cy >= COZETTE_GLYPH_H) {
+        con.cy -= COZETTE_GLYPH_H;
+        con.cx = (con.w / COZETTE_ADVANCE_X - 1) * COZETTE_ADVANCE_X;
+    } else {
+        return;
+    }
+    fill_rect_rgb565(con.cx, con.cy, COZETTE_ADVANCE_X, COZETTE_GLYPH_H, con.bg);
+}
+
 static void vTaskKeypad(void *pvParameters) {
     (void)pvParameters;
     int key, prev_key = 0, repeats = 0, wait_ticks = 0;
@@ -364,6 +376,23 @@ static void vTaskKeypad(void *pvParameters) {
             if (input_write_mutex != NULL) xSemaphoreTake(input_write_mutex, portMAX_DELAY);
 
             wait_ticks = 0;
+
+            /* RSOFT: once bekleyen onizlemeyi iptal et, yoksa son harfi sil */
+            if (key == KEYPAD_RSOFT) {
+                if (c != 0) {
+                    fill_rect_rgb565(con.cx, con.cy, COZETTE_ADVANCE_X, COZETTE_GLYPH_H, con.bg);
+                    c = 0;
+                    repeats = 0;
+                    prev_key = 0;
+                } else if (input_write_pos != input_read_pos) {
+                    input_write_pos--;
+                    input_box[input_write_pos] = '\0';
+                    lcd_backspace();
+                }
+                if (input_write_mutex != NULL) xSemaphoreGive(input_write_mutex);
+                if (lcd_mutex != NULL) xSemaphoreGive(lcd_mutex);
+                continue;
+            }
 
             /* Farkli bir tusa basildiysa bekleyen karakteri onayla */
             if (c != 0 && key != prev_key) {
@@ -467,8 +496,9 @@ int main(int argc, char **argv) {
     sys_data.bl_gpio    = 0xff;
     sys_data.page_reset = 0xff;
     
-    scan_firmware(0); /* gercek B310E'de 0x30000000 */
-    sys_init();
+    uint32_t fw_first = *(volatile uint32_t *)0x30000000u;
+    intptr_t fw_addr  = (fw_first == 0u || fw_first == 0xffffffffu) ? 0 : 0x30000000;
+    scan_firmware(fw_addr);    sys_init();
     sys_set_handlers();
     lcd_system_init();
     lcd_printf("BlueOS v0.0.1\n");
