@@ -315,64 +315,82 @@ void input_submit(char c) {
 }
 
 char key_wraparound(const char *key_chars, int *i, int max) {
-    char c;
     int n = *i;
-    if(n < max) {
-        c = key_chars[n];
-        n += 1;
-    } 
-    else {
-        c = key_chars[0];
+    if (n < 0 || n >= max)
         n = 0;
-    }
-    *i = n;
+    char c = key_chars[n];
+    *i = (n + 1) % max;
     return c;
 }
 
-/* Gorev 2: Keypad olaylarini dinler (daha yuksek oncelikli) */
 static void vTaskKeypad(void *pvParameters) {
     (void)pvParameters;
-    int key, prev_key = 0, repeats = 0, pending = 0;
-
-    int wait_ticks = 0;
-
+    int key, prev_key = 0, repeats = 0, wait_ticks = 0;
     char c = 0;
+
     for (;;) {
         int type = sys_event(&key);
         if (type == EVENT_KEYDOWN) {
-            // take input mutex
-            if (lcd_mutex != NULL && xTaskGetSchedulerState() == taskSCHEDULER_RUNNING) xSemaphoreTake(lcd_mutex, portMAX_DELAY);
-            if (input_write_mutex != NULL && xTaskGetSchedulerState() == taskSCHEDULER_RUNNING) xSemaphoreTake(input_write_mutex, portMAX_DELAY);
+            if (lcd_mutex != NULL) xSemaphoreTake(lcd_mutex, portMAX_DELAY);
+            if (input_write_mutex != NULL) xSemaphoreTake(input_write_mutex, portMAX_DELAY);
+
             wait_ticks = 0;
-            if (c != 0 && (key != prev_key || pending)) {
+
+            /* Farkli bir tusa basildiysa bekleyen karakteri onayla */
+            if (c != 0 && key != prev_key) {
                 input_submit(c);
-                repeats = 0; 
-                wait_ticks = 0; 
-                pending = 0;
+                c = 0;
+                repeats = 0;
             }
+
             switch (key) {
-               case KEYPAD_1: c = key_wraparound(key_1_abc, &repeats, sizeof(key_1_abc)); break;
-               case KEYPAD_2: c = key_wraparound(key_2_abc, &repeats, sizeof(key_2_abc)); break;
-               case KEYPAD_3: c = key_wraparound(key_3_abc, &repeats, sizeof(key_3_abc)); break;
-               case KEYPAD_4: c = key_wraparound(key_4_abc, &repeats, sizeof(key_4_abc)); break;
-               case KEYPAD_5: c = key_wraparound(key_5_abc, &repeats, sizeof(key_5_abc)); break;
-               case KEYPAD_6: c = key_wraparound(key_6_abc, &repeats, sizeof(key_6_abc)); break;
-               case KEYPAD_7: c = key_wraparound(key_7_abc, &repeats, sizeof(key_7_abc)); break;
-               case KEYPAD_8: c = key_wraparound(key_8_abc, &repeats, sizeof(key_8_abc)); break;
-               case KEYPAD_9: c = key_wraparound(key_9_abc, &repeats, sizeof(key_9_abc)); break;
-               case KEYPAD_RSOFT: c = '\n'; break;
-               case KEYPAD_0: c = ' '; break;
-               case KEYPAD_CENTER: input_submit(c); input_submit('\n'); input_ready = true; repeats = 0; wait_ticks = 0; pending = 0; break;
+                case KEYPAD_1: c = key_wraparound(key_1_abc, &repeats, sizeof(key_1_abc)); break;
+                case KEYPAD_2: c = key_wraparound(key_2_abc, &repeats, sizeof(key_2_abc)); break;
+                case KEYPAD_3: c = key_wraparound(key_3_abc, &repeats, sizeof(key_3_abc)); break;
+                case KEYPAD_4: c = key_wraparound(key_4_abc, &repeats, sizeof(key_4_abc)); break;
+                case KEYPAD_5: c = key_wraparound(key_5_abc, &repeats, sizeof(key_5_abc)); break;
+                case KEYPAD_6: c = key_wraparound(key_6_abc, &repeats, sizeof(key_6_abc)); break;
+                case KEYPAD_7: c = key_wraparound(key_7_abc, &repeats, sizeof(key_7_abc)); break;
+                case KEYPAD_8: c = key_wraparound(key_8_abc, &repeats, sizeof(key_8_abc)); break;
+                case KEYPAD_9: c = key_wraparound(key_9_abc, &repeats, sizeof(key_9_abc)); break;
+                case KEYPAD_0:
+                    input_submit(' ');
+                    c = 0;
+                    repeats = 0;
+                    break;
+                case KEYPAD_RSOFT:
+                case KEYPAD_CENTER:
+                    input_submit('\n');
+                    input_ready = true;
+                    c = 0;
+                    repeats = 0;
+                    break;
+                default:
+                    break;
             }
 
             prev_key = key;
-            lcd_key_preview(c);
-            if (lcd_mutex != NULL && xTaskGetSchedulerState() == taskSCHEDULER_RUNNING) xSemaphoreGive(lcd_mutex);
-            if (input_write_mutex != NULL && xTaskGetSchedulerState() == taskSCHEDULER_RUNNING) xSemaphoreGive(input_write_mutex);
+            if (c != 0) {
+                lcd_key_preview(c);
+            }
+
+            if (input_write_mutex != NULL) xSemaphoreGive(input_write_mutex);
+            if (lcd_mutex != NULL) xSemaphoreGive(lcd_mutex);
         } else {
             vTaskDelay(pdMS_TO_TICKS(20));
-            wait_ticks += 1;
-            if(wait_ticks >= 50) {pending = 1;}
+            if (c != 0) {
+                wait_ticks++;
+                if (wait_ticks >= 50) { /* ~1 saniye sonra otomatik onayla */
+                    if (lcd_mutex != NULL) xSemaphoreTake(lcd_mutex, portMAX_DELAY);
+                    if (input_write_mutex != NULL) xSemaphoreTake(input_write_mutex, portMAX_DELAY);
+                    input_submit(c);
+                    c = 0;
+                    repeats = 0;
+                    wait_ticks = 0;
+                    if (input_write_mutex != NULL) xSemaphoreGive(input_write_mutex);
+                    if (lcd_mutex != NULL) xSemaphoreGive(lcd_mutex);
+                }
+            }
         }
     }
 }
