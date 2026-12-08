@@ -231,8 +231,6 @@ void lcd_key_preview(char ch) {
             put_pixel_rgb565(con.fb, con.w, con.h, con.cx + col, con.cy + row, color);
         }
     }
-    sys_start_refresh();
-    sys_wait_refresh();
 }
 
 __attribute__((format(printf, 1, 2)))
@@ -255,8 +253,6 @@ int lcd_printf(const char *fmt, ...) {
         lcd_putc(buf[i]);
     }
 
-    sys_start_refresh();
-    sys_wait_refresh();
 
     if (lcd_mutex != NULL && xTaskGetSchedulerState() == taskSCHEDULER_RUNNING)
         xSemaphoreGive(lcd_mutex);
@@ -289,6 +285,17 @@ static void vTaskHeartbeat(void *pvParameters) {
     }
 }
 
+static void vTaskRefresh(void *pvParameters) {
+    (void)pvParameters;
+    for (;;) {
+        if (lcd_mutex != NULL) xSemaphoreTake(lcd_mutex, portMAX_DELAY);
+        sys_start_refresh();
+        sys_wait_refresh();
+        if (lcd_mutex != NULL) xSemaphoreGive(lcd_mutex);
+        vTaskDelay(pdMS_TO_TICKS(32));
+    }
+}
+
 void clean_input_box(char *input_box, int n) {
     for(int i = 0; i < n; i++) {
         input_box[i] = '\n';
@@ -298,8 +305,6 @@ void clean_input_box(char *input_box, int n) {
 void input_submit(char c) {
     input_box[input_write_pos] = c;
     lcd_putc(c);
-    sys_start_refresh();
-    sys_wait_refresh();
     input_write_pos++; 
 }
 
@@ -409,6 +414,7 @@ int main(int argc, char **argv) {
     
     scan_firmware(0); /* gercek B310E'de 0x30000000 */
     sys_init();
+    sys_set_handlers();
     lcd_system_init();
     lcd_printf("BlueOS v0.0.1\n");
 
@@ -417,8 +423,9 @@ int main(int argc, char **argv) {
     input_write_mutex = xSemaphoreCreateMutex();
     output_write_mutex = xSemaphoreCreateMutex();
 
-    xTaskCreate(vTaskKeypad,    "key", 512, NULL, tskIDLE_PRIORITY + 2, NULL);
-    xTaskCreate(vTaskRepl,      "repl", 8192, NULL, tskIDLE_PRIORITY + 2, NULL);
+    xTaskCreate(vTaskKeypad,  "key",   512,  NULL, tskIDLE_PRIORITY + 3, NULL);
+    xTaskCreate(vTaskRefresh, "vsync", 512,  NULL, tskIDLE_PRIORITY + 2, NULL);
+    xTaskCreate(vTaskRepl,    "repl",  8192, NULL, tskIDLE_PRIORITY + 1, NULL);
 
     /* Preemptive scheduler baslar, normalde geri donmez */
     vTaskStartScheduler();
