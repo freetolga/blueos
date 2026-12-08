@@ -78,36 +78,37 @@ static size_t read_line(char *buf, size_t max_len) {
 }
 
 void js_repl_run(void) {
-    static char line[256];
-
+    char line[256];
     jerry_init(JERRY_INIT_EMPTY);
-    register_print();
-
-    repl_puts("JerryScript REPL (cikis: .exit)\r\n");
 
     for (;;) {
         repl_puts("js> ");
-        size_t len = read_line(line, sizeof(line));
-        if (len == 0) continue;
-        if (strcmp(line, ".exit") == 0) break;
-
-        jerry_value_t res = jerry_eval((const jerry_char_t *)line, len,
-                                       JERRY_PARSE_NO_OPTS);
-
-        if (jerry_value_is_exception(res)) {
-            jerry_value_t err = jerry_exception_value(res, true);
-            repl_puts("ERR: ");
-            print_jerry_val(err);
-            repl_puts("\r\n");
-            jerry_value_free(err);
-        } else if (!jerry_value_is_undefined(res)) {
-            print_jerry_val(res);
-            repl_puts("\r\n");
-            jerry_value_free(res);
-        } else {
-            jerry_value_free(res);
+        size_t len = 0;
+        for (;;) {
+            int ch = repl_getc();
+            if (ch == '\n' || ch == '\r') break;
+            if (len + 1 < sizeof(line)) {
+                line[len++] = (char)ch;
+            }
         }
-    }
+        line[len] = '\0';
+        if (len == 0) continue;
 
-    jerry_cleanup();
+        jerry_value_t res = jerry_eval((const jerry_char_t *)line, len, JERRY_PARSE_NO_OPTS);
+        if (jerry_value_is_exception(res)) {
+            res = jerry_exception_value(res, true);
+            repl_puts("Err: ");
+        }
+
+        jerry_value_t str = jerry_value_to_string(res);
+        if (!jerry_value_is_exception(str)) {
+            jerry_char_t out[256];
+            jerry_size_t n = jerry_string_to_buffer(str, JERRY_ENCODING_UTF8, out, sizeof(out) - 1);
+            out[n] = '\0';
+            repl_puts((char *)out);
+            repl_putc('\n');
+        }
+        jerry_value_free(str);
+        jerry_value_free(res);
+    }
 }

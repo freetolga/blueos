@@ -375,10 +375,14 @@ static void lcd_backspace(void) {
     fill_rect_rgb565(con.cx, con.cy, COZETTE_ADVANCE_X, COZETTE_GLYPH_H, con.bg);
 }
 
+static char last_cmd[256];
+static uint8_t last_cmd_len = 0;
+
 static void vTaskKeypad(void *pvParameters) {
     (void)pvParameters;
     int key, prev_key = 0, repeats = 0, wait_ticks = 0;
     uint8_t modmask = 0;
+    uint8_t line_start = input_write_pos;
     char c = 0;
 
     for (;;) {
@@ -389,6 +393,26 @@ static void vTaskKeypad(void *pvParameters) {
 
             wait_ticks = 0;
 
+            /* UP: mevcut satiri temizle ve son komutu geri yaz */
+            if (key == KEYPAD_UP) {
+                if (c != 0) {
+                    fill_rect_rgb565(con.cx, con.cy, COZETTE_ADVANCE_X, COZETTE_GLYPH_H, con.bg);
+                    c = 0;
+                    repeats = 0;
+                }
+                while (input_write_pos != line_start) {
+                    input_write_pos--;
+                    input_box[input_write_pos] = '\0';
+                    lcd_backspace();
+                }
+                for (uint8_t i = 0; i < last_cmd_len; i++) {
+                    input_submit(last_cmd[i]);
+                }
+                prev_key = 0;
+                if (input_write_mutex != NULL) xSemaphoreGive(input_write_mutex);
+                if (lcd_mutex != NULL) xSemaphoreGive(lcd_mutex);
+                continue;
+            } 
             /* RSOFT: once bekleyen onizlemeyi iptal et, yoksa son harfi sil */
             if (key == KEYPAD_RSOFT) {
                 if (c != 0) {
@@ -448,12 +472,21 @@ static void vTaskKeypad(void *pvParameters) {
                     c = 0;
                     repeats = 0;
                     break;
-                case KEYPAD_CENTER:
+                case KEYPAD_CENTER: {
+                    uint8_t len = (uint8_t)(input_write_pos - line_start);
+                    if (len > 0) {
+                        for (uint8_t i = 0; i < len; i++) {
+                            last_cmd[i] = input_box[(uint8_t)(line_start + i)];
+                        }
+                        last_cmd_len = len;
+                    }
                     input_submit('\n');
+                    line_start = input_write_pos;
                     input_ready = true;
                     c = 0;
                     repeats = 0;
                     break;
+                }
                 default:
                     break;
             }
