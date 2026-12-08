@@ -63,6 +63,12 @@ volatile uint16_t *framebuf = NULL;
 extern void sys_prep_vectors(uint32_t *ttb);
 extern void sys_set_handlers(void);
 
+extern void cpu_wfi(void);
+
+void vApplicationIdleHook(void) {
+    cpu_wfi();
+}
+
 static void mmu_init(void) {
     const uint32_t fw_addr  = 0x30000000u;
     const uint32_t ram_addr = 0x34000000u;
@@ -372,11 +378,13 @@ static void vTaskKeypad(void *pvParameters) {
 }
 
 int repl_getc(void) {
-    if(input_read_pos == input_write_pos || input_ready == false) return -1;
-    char c = input_box[input_read_pos];
-    ++input_read_pos;
-    if(input_read_pos == input_write_pos) input_ready = false;
-    return c;
+    while (input_read_pos == input_write_pos || !input_ready) {
+        vTaskDelay(pdMS_TO_TICKS(10));
+    }
+    char c = input_box[input_read_pos++];
+    if (input_read_pos == input_write_pos)
+        input_ready = false;
+    return (unsigned char)c;
 }
 
 void repl_puts(char *s) {

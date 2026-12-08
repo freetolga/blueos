@@ -137,6 +137,11 @@ CODE32_FN clean_invalidate_dcache_range
 	mcr	p15, #0, r0, c7, c10, #4 // drain write buffer
 	bx	lr
 
+CODE32_FN cpu_wfi
+	mov	r0, #0
+	mcr	p15, #0, r0, c7, c0, #4	/* ARM926EJ-S Wait For Interrupt */
+	bx	lr
+
 // SC6531: 0.110 ms
 CODE32_FN lcd_refresh_st7567_asm
 	push	{r4-r10,lr}
