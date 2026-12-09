@@ -1,5 +1,7 @@
 #include "common.h"
-#include "syscode.h"
+#include "arch.h"
+#include "keypad.h"
+#include "lcd.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -305,10 +307,6 @@ void sys_wait_us(uint32_t delay) {
 	if (_chip == 2) delay += delay >> 1;
 	sys_wait_clk(delay);
 }
-
-#define X(num, name) KEYPAD_##name = num,
-enum { KEYPAD_ENUM(X) };
-#undef X
 
 int sys_getkeymap(uint8_t *dest) {
 	short *keymap = sys_data.keymap_addr;

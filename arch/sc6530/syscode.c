@@ -1,5 +1,6 @@
 #include "common.h"
-#include "syscode.h"
+#include "arch.h"
+#include "lcd.h"
 
 #include <stdio.h>
 #include <string.h>

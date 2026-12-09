@@ -1,35 +1,17 @@
-#ifndef SYSCODE_H
-#define SYSCODE_H
-
+#pragma once
 #include <stdint.h>
+#include "keypad.h"
+#include "lcd.h"
 
-#ifndef INIT_MMU
-#define INIT_MMU 1
-#endif
+__attribute__((format(printf, 1, 2)))
+int lcd_printf(const char *fmt, ...);
 
-#if UMS9117
-//#define CHIPRAM_ADDR 0
-// not chipram, used to store app args
-#define CHIPRAM_ADDR 0x80004000
-#define FPBIN_DIR "fpbin_t117/"
+void lcd_putc(char c);
+void arch_init(void);
 
-#define KEYPAD_BASE ((keypad_base_t*)0x40250000)
-#define LCDC_BASE ((lcdc_base_t*)0x20800000)
-#else
 #define CHIPRAM_ADDR 0x40000000
 #define FIRMWARE_SIZE (4 << 20)
 #define FPBIN_DIR "fpbin/"
-
-#define KEYPAD_BASE ((keypad_base_t*)0x87000000)
-#define LCDC_BASE ((lcdc_base_t*)0x20d00000)
-#endif
-
-typedef volatile struct {
-	uint32_t ctrl, int_en, int_raw, int_mask;
-	uint32_t int_clr, dummy_14, polarity, debounce;
-	uint32_t long_key, sleep_cnt, clk_divide, key_status;
-	uint32_t sleep_stat, dbg_stat1, dbg_stat2;
-} keypad_base_t;
 
 typedef volatile struct {
 	uint32_t ctrl, disp_size, lcm_start, lcm_size;
@@ -89,10 +71,6 @@ void clean_dcache_range(void *start, void *end);
 void clean_invalidate_dcache(void);
 void clean_invalidate_dcache_range(void *start, void *end);
 
-enum {
-	EVENT_KEYDOWN, EVENT_KEYUP, EVENT_END, EVENT_QUIT
-};
-
 // extern
 
 extern struct sys_data {
@@ -108,12 +86,7 @@ extern struct sys_data {
 	uint8_t spi_mode;
 	int8_t charge;
 	uint8_t gpio_init;
-#if UMS9117
-	uint8_t eic9_key;
-	uint8_t bl_extra[4];
-#else
 	uint8_t bl_gpio;
-#endif
 	uint8_t page_reset;
 	uint16_t mac;
 	uint32_t spi;
@@ -126,16 +99,5 @@ extern struct sys_data {
 
 void keytrn_init(void);
 void lcd_appinit(void);
-
-#define KEYPAD_ENUM(M) \
-	M(0x01, DIAL) \
-	M(0x04, UP) M(0x05, DOWN) M(0x06, LEFT) M(0x07, RIGHT) \
-	M(0x08, LSOFT) M(0x09, RSOFT) M(0x0d, CENTER) \
-	M(0x0e, CAMERA) M(0x1d, EXT_1D) M(0x1f, EXT_1F) \
-	M(0x21, EXT_21) M(0x23, HASH) M(0x24, VOLUP) M(0x25, VOLDOWN) \
-	M(0x29, EXT_29) M(0x2a, STAR) M(0x2b, PLUS) \
-	M(0x2c, EXT_2C) M(0x2d, MINUS) M(0x2f, EXT_2F) \
-	M(0x30, 0) M(0x31, 1) M(0x32, 2) M(0x33, 3) M(0x34, 4) \
-	M(0x35, 5) M(0x36, 6) M(0x37, 7) M(0x38, 8) M(0x39, 9)
-
-#endif // SYSCODE_H
+extern void sys_prep_vectors(uint32_t *ttb);
+extern void sys_set_handlers(void);

@@ -1,5 +1,5 @@
 #include "common.h"
-#include "syscode.h"
+#include "arch.h"
 #include "sdio.h"
 
 #ifndef SDIO_USE_DMA
