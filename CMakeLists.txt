@@ -114,6 +114,9 @@ add_subdirectory("${THIRD_PARTY}/picolibc")
 add_executable(blueos.elf
     "${CMAKE_CURRENT_SOURCE_DIR}/main.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/plot.c"
+    "${CMAKE_CURRENT_SOURCE_DIR}/js_runner.c"
+    "${CMAKE_CURRENT_SOURCE_DIR}/usb_shell.c"
+    "${CMAKE_CURRENT_SOURCE_DIR}/usbio.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/breakout.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/asmcode.s"
     "${CMAKE_CURRENT_SOURCE_DIR}/syscode.c"
@@ -123,7 +126,6 @@ add_executable(blueos.elf
     "${CMAKE_CURRENT_SOURCE_DIR}/jerry_port.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/setjmp.S"
     "${CMAKE_CURRENT_SOURCE_DIR}/js_repl.c"
-    "${CMAKE_CURRENT_SOURCE_DIR}/js_runner.c"
     "${FPDOOM_DIR}/fpdoom/sdio.c"
     "${FPDOOM_DIR}/fpdoom/microfat.c"
 )
@@ -138,7 +140,7 @@ target_compile_options(blueos.elf PRIVATE
     $<$<COMPILE_LANGUAGE:ASM>:${ARCH_CFLAGS}>
 )
 
-target_compile_definitions(blueos.elf PRIVATE EMBEDDED=2)
+target_compile_definitions(blueos.elf PRIVATE EMBEDDED=2 FAT_WRITE=1)
 target_link_options(blueos.elf PRIVATE ${COMMON_LFLAGS})
 
 target_link_libraries(blueos.elf PRIVATE

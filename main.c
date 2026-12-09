@@ -14,7 +14,10 @@
 #include "semphr.h"
 
 #include "js_repl.h"
+#include "usb_shell.h"
+#include "usbio.h"
 int js_run_file(const char *path);
+void usb_irq_enable(void);
 
 #define X(num, name) KEYPAD_##name = num,
 enum { KEYPAD_ENUM(X) };
@@ -613,7 +616,11 @@ int main(int argc, char **argv) {
 
     xTaskCreate(vTaskKeypad,  "key",   512,  NULL, tskIDLE_PRIORITY + 3, NULL);
     xTaskCreate(vTaskRefresh, "vsync", 512,  NULL, tskIDLE_PRIORITY + 2, NULL);
-    xTaskCreate(vTaskRepl,    "repl",  8192, NULL, tskIDLE_PRIORITY + 1, NULL);
+    xTaskCreate(vTaskUsbShell, "usbshell", 2048, NULL, tskIDLE_PRIORITY + 2, NULL);
+    xTaskCreate(vTaskRepl,    "repl",  4096, NULL, tskIDLE_PRIORITY, NULL);
+
+    usb_init();
+    usb_irq_enable();
 
     /* Preemptive scheduler baslar, normalde geri donmez */
     vTaskStartScheduler();

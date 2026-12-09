@@ -83,10 +83,13 @@ static size_t read_line(char *buf, size_t max_len) {
 
 void js_repl_run(void) {
     char line[256];
+    repl_puts("[R1]\n");
     jerry_init(JERRY_INIT_EMPTY);
+    repl_puts("[R1]\n");
     plot_register_js();
     js_fs_register();
     breakout_register_js();
+    repl_puts("[R1]\n");
 
     for (;;) {
         repl_puts("js> ");

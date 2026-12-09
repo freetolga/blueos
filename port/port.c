@@ -14,7 +14,7 @@
 volatile uint32_t ulCriticalNesting = 9999UL;
 
 extern void vPortStartFirstTask(void);
-extern void set_mode_sp(int cpsr_mode, void *sp);
+extern void set_mode_sp(int mode, uint32_t sp);
 
 /* SVC (SWI) modu icin ayri stack (syscode.c IRQ ve SVC'yi ayni sp'ye veriyor) */
 static uint32_t svc_stack[64] __attribute__((aligned(8)));
@@ -106,7 +106,7 @@ StackType_t *pxPortInitialiseStack(StackType_t *pxTopOfStack,
 }
 
 BaseType_t xPortStartScheduler(void) {
-    set_mode_sp(0xD3u, &svc_stack[64]);
+    set_mode_sp(0xD3u, (uint32_t)(uintptr_t)&svc_stack[64]);
     prvSetupTimerInterrupt();
     vPortStartFirstTask();
     return 0;
@@ -130,11 +130,15 @@ void vPortExitCritical(void) {
     }
 }
 
+extern void usb_irq_handler(void);
+
 void vPortIRQDispatch(void) {
     if (prvIsTickInterruptPending()) {
         if (xTaskIncrementTick() != pdFALSE) {
             vTaskSwitchContext();
         }
+    } else if (MEM4(0x80000004u) & (1u << 25)) {
+        usb_irq_handler();
     } else {
         irq_fn_t orig_irq = SYSCODE_IRQ_HANDLER_PTR;
         if ((uintptr_t)orig_irq != 0xFFFF0000u && orig_irq != NULL) {

@@ -124,28 +124,8 @@ static jerry_value_t js_load_handler(const jerry_call_info_t *call_info_p,
     return jerry_boolean(js_run_file((const char *)path) == 0);
 }
 
-void js_fs_register(void) {
-    jerry_value_t global = jerry_current_realm();
-    jerry_value_t prop = jerry_string_sz("load");
-    jerry_value_t func = jerry_function_external(js_load_handler);
-    jerry_value_t res  = jerry_object_set(global, prop, func);
-    jerry_value_free(res);
-    jerry_value_free(func);
-    jerry_value_free(prop);
-    jerry_value_free(global);
-#if FAT_WRITE
-    prop = jerry_string_sz("save");
-    func = jerry_function_external(js_save_handler);
-    res  = jerry_object_set(global, prop, func);
-    jerry_value_free(res);
-    jerry_value_free(func);
-    jerry_value_free(prop);
-#endif
-}
-
 /* microfat FAT_WRITE icin sektor yazma koprusu */
 #if FAT_WRITE
-extern int sdio_write_block(uint32_t sector, const void *buf); /* sendeki sdio yazma adiyla eslestir */
 
 uint8_t *fat_write_sec(fatdata_t *x, uint8_t *buf, uint32_t sector) {
     (void)x;
@@ -201,7 +181,6 @@ int js_save_file(const char *path, const char *data, uint32_t len) {
     }
 
     uint32_t sec_per_clust = g_fat.csize;
-    uint32_t clust_bytes = sec_per_clust * 512u;
     uint32_t cur_clust = 0, prev_clust = 0;
     uint32_t offset = 0;
     uint8_t sec_buf[512] __attribute__((aligned(32)));
@@ -257,7 +236,7 @@ static jerry_value_t js_save_handler(const jerry_call_info_t *call_info_p,
     jerry_size_t dlen = jerry_string_length(args_p[1]);
     char *code = malloc(dlen + 1u);
     if (!code) {
-        return jerry_throw_sz(JERRY_ERROR_ERROR, "bellek yetersiz");
+        return jerry_throw_sz(JERRY_ERROR_COMMON, "bellek yetersiz");
     }
     jerry_size_t actual = jerry_string_to_buffer(args_p[1], JERRY_ENCODING_UTF8,
                                                  (jerry_char_t *)code, dlen);
@@ -268,3 +247,23 @@ static jerry_value_t js_save_handler(const jerry_call_info_t *call_info_p,
     return jerry_boolean(ok == 0);
 }
 #endif
+void js_fs_register(void) {
+    jerry_value_t global = jerry_current_realm();
+    jerry_value_t prop = jerry_string_sz("load");
+    jerry_value_t func = jerry_function_external(js_load_handler);
+    jerry_value_t res  = jerry_object_set(global, prop, func);
+    jerry_value_free(res);
+    jerry_value_free(func);
+    jerry_value_free(prop);
+    jerry_value_free(global);
+#if FAT_WRITE
+    prop = jerry_string_sz("save");
+    func = jerry_function_external(js_save_handler);
+    res  = jerry_object_set(global, prop, func);
+    jerry_value_free(res);
+    jerry_value_free(func);
+    jerry_value_free(prop);
+#endif
+}
+
+
