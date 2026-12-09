@@ -15,7 +15,7 @@ static void repl_putc(char c) {
 }
 
 extern void js_fs_register(void);
-extern void breakout_register_js(void);
+extern void js_native_api_register(void);
 
 /* jerry_value_t -> UTF-8 string yazdirma yardimcisi */
 static void print_jerry_val(jerry_value_t val) {
@@ -88,7 +88,7 @@ void js_repl_run(void) {
     repl_puts("[R1]\n");
     plot_register_js();
     js_fs_register();
-    breakout_register_js();
+    js_native_api_register();
     repl_puts("[R1]\n");
 
     for (;;) {

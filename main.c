@@ -12,12 +12,10 @@
 #include "FreeRTOS.h"
 #include "task.h"
 #include "semphr.h"
+#include "blue_semaphore.h"
 
 #include "js_repl.h"
-#include "usb_shell.h"
-#include "usbio.h"
 int js_run_file(const char *path);
-void usb_irq_enable(void);
 
 #define X(num, name) KEYPAD_##name = num,
 enum { KEYPAD_ENUM(X) };
@@ -608,19 +606,12 @@ int main(int argc, char **argv) {
     plot_init((uint8_t *)framebuf, 128, 160);
     lcd_printf("BlueOS v0.0.1\n");
 
-    lcd_mutex = xSemaphoreCreateMutex();
-    keypad_mutex = xSemaphoreCreateMutex();
-    input_read_mutex = xSemaphoreCreateMutex();
-    input_write_mutex = xSemaphoreCreateMutex();
-    output_write_mutex = xSemaphoreCreateMutex();
 
     xTaskCreate(vTaskKeypad,  "key",   512,  NULL, tskIDLE_PRIORITY + 3, NULL);
     xTaskCreate(vTaskRefresh, "vsync", 512,  NULL, tskIDLE_PRIORITY + 2, NULL);
-    xTaskCreate(vTaskUsbShell, "usbshell", 2048, NULL, tskIDLE_PRIORITY + 2, NULL);
     xTaskCreate(vTaskRepl,    "repl",  1024, NULL, tskIDLE_PRIORITY, NULL);
 
-    usb_init();
-    usb_irq_enable();
+    blue_semaphore_init();
 
     /* Preemptive scheduler baslar, normalde geri donmez */
     vTaskStartScheduler();

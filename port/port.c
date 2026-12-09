@@ -130,19 +130,15 @@ void vPortExitCritical(void) {
     }
 }
 
-extern void usb_irq_handler(void);
-
 void vPortIRQDispatch(void) {
     if (prvIsTickInterruptPending()) {
         if (xTaskIncrementTick() != pdFALSE) {
             vTaskSwitchContext();
-        }
-    } else if (MEM4(0x80000004u) & (1u << 25)) {
-        usb_irq_handler();
-    } else {
-        irq_fn_t orig_irq = SYSCODE_IRQ_HANDLER_PTR;
-        if ((uintptr_t)orig_irq != 0xFFFF0000u && orig_irq != NULL) {
-            orig_irq();
+        } else {
+            irq_fn_t orig_irq = SYSCODE_IRQ_HANDLER_PTR;
+            if ((uintptr_t)orig_irq != 0xFFFF0000u && orig_irq != NULL) {
+                orig_irq();
+            }
         }
     }
 }
