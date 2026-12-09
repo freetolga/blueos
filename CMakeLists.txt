@@ -8,7 +8,6 @@ set(LTO       0 CACHE STRING "1: enable -flto, 0: disable -flto")
 set(QEMU      0 CACHE STRING "1: build for qemu, 0: build for real hardware")
 
 set(THIRD_PARTY  "${CMAKE_CURRENT_SOURCE_DIR}/third_party/")
-set(FPDOOM_DIR    "${THIRD_PARTY}/fpdoom/")
 
 if(NOT HOST_CC)
     set(HOST_CC "cc")
@@ -96,17 +95,13 @@ target_link_libraries(freertos_kernel_port PRIVATE
 
 
 # 4b. jerryscript motoru
-set(JERRY_MATH ON CACHE BOOL "" FORCE)
+set(JERRY_MATH OFF CACHE BOOL "" FORCE)
 set(JERRY_CMDLINE OFF CACHE BOOL "" FORCE)
 set(JERRY_EXT     OFF CACHE BOOL "" FORCE)
 add_subdirectory("${THIRD_PARTY}/jerryscript")
 target_compile_options(jerry-core PRIVATE
     $<$<COMPILE_LANGUAGE:C>:${COMMON_CFLAGS} -std=c99 -pedantic -Wno-error=unterminated-string-initialization> 
 )
-target_compile_options(jerry-math PRIVATE
-    $<$<COMPILE_LANGUAGE:C>:${COMMON_CFLAGS} -std=c99 -pedantic>
-)
-
 # 4c. picolibc
 set(__THREAD_LOCAL_STORAGE 0)
 add_subdirectory("${THIRD_PARTY}/picolibc")
@@ -124,13 +119,10 @@ add_executable(blueos.elf
     "${CMAKE_CURRENT_SOURCE_DIR}/jerry_port.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/setjmp.S"
     "${CMAKE_CURRENT_SOURCE_DIR}/js_repl.c"
-    "${FPDOOM_DIR}/fpdoom/sdio.c"
-    "${FPDOOM_DIR}/fpdoom/microfat.c"
+    "${CMAKE_CURRENT_SOURCE_DIR}/sdio.c"
+    "${CMAKE_CURRENT_SOURCE_DIR}/microfat.c"
 )
 
-target_include_directories(blueos.elf PRIVATE
-    "${FPDOOM_DIR}/fpdoom/"
-)
 set_target_properties(blueos.elf PROPERTIES SUFFIX "")
 
 target_compile_options(blueos.elf PRIVATE
@@ -164,7 +156,7 @@ set(BLUEOS_BIN  "${CMAKE_CURRENT_BINARY_DIR}/blueos.bin")
 
 add_custom_command(
     OUTPUT "${BLUEOS_BIN}"
-    COMMAND "${FPDOOM_OBJCOPY}" -O binary -j .text "$<TARGET_FILE:blueos.elf>" "${BLUEOS_TEXT}"
+    COMMAND "${CMAKE_OBJCOPY}" -O binary -j .text "$<TARGET_FILE:blueos.elf>" "${BLUEOS_TEXT}"
     COMMAND "${CMAKE_COMMAND}" -E cat "${BLUEOS_TEXT}" "$<TARGET_FILE:blueos.elf>" > "${BLUEOS_BIN}"
     DEPENDS blueos.elf
     COMMENT "Uretiliyor: blueos.bin"

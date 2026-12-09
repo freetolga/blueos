@@ -11,8 +11,8 @@ set(HOST_CC "cc" CACHE STRING "host compiler for building pack_reloc and libc_se
 set(CMAKE_C_COMPILER   "${TOOLCHAIN}-gcc")
 set(CMAKE_CXX_COMPILER "${TOOLCHAIN}-g++")
 set(CMAKE_ASM_COMPILER "${TOOLCHAIN}-gcc")
-set(FPDOOM_OBJCOPY     "${TOOLCHAIN}-objcopy" )
-set(FPDOOM_NM          "${TOOLCHAIN}-nm" )
+set(CMAKE_OBJCOPY     "${TOOLCHAIN}-objcopy" )
+set(CMAKE_NM          "${TOOLCHAIN}-nm" )
 
 set(CMAKE_SYSROOT "${SYSROOT}")
 

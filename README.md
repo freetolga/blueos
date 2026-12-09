@@ -2,7 +2,8 @@
 
 idk another os for b310e that im making with my own learning
 
-**NOTE**: this project is based on fpdoom[https://github.com/ilyakurdyukov/fpdoom]
+**NOTE**: this project is based on modified fpdoom code
+[https://github.com/ilyakurdyukov/fpdoom]
 
 
 ## how to build
