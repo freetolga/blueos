@@ -52,6 +52,17 @@ void fill_rect_rgb565(unsigned x0, unsigned y0, unsigned rw, unsigned rh, uint16
     }
 }
 
+void invert_rect_rgb565(unsigned x0, unsigned y0, unsigned rw, unsigned rh) {
+    for (unsigned y = y0; y < y0 + rh && y < con.h; y++) {
+        size_t off = ((size_t)y * con.w + x0) * 2;
+        uint8_t lo = (uint8_t)(con.fb[off] & 0xFF);
+        uint8_t hi = (uint8_t)(con.fb[off] >> 8);
+        for (unsigned x = x0; x < x0 + rw && x < con.w; x++) {
+            con.fb[off++] = ~lo;
+            con.fb[off++] = ~hi;
+        }
+    }
+}
 void lcd_con_clear(void) {
     fill_rect_rgb565(0, 0, con.w, con.h, con.bg);
     con.cx = 0;

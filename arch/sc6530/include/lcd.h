@@ -18,6 +18,7 @@ typedef struct {
 void lcd_appinit(void) ;
 void framebuf_alloc(void) ;
 void fill_rect_rgb565(unsigned x0, unsigned y0, unsigned rw, unsigned rh, uint16_t color) ;
+void invert_rect_rgb565(unsigned x0, unsigned y0, unsigned rw, unsigned rh) ;
 void lcd_con_clear(void) ;
 void lcd_con_init(uint8_t *fb, unsigned w, unsigned h, uint16_t fg, uint16_t bg) ;
 inline void put_pixel_rgb565(uint8_t *fb, unsigned w, unsigned h,unsigned x, unsigned y, uint16_t color);
