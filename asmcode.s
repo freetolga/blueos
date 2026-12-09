@@ -542,40 +542,6 @@ CODE32_FN sc6530_init_smc_asm
 sc6530_init_smc_asm_end:
 	.global sc6530_init_smc_asm_end
 
-// sum, ptr, size
-CODE32_FN fastchk16
-	tst	r2, r2
-	and	r12, r1, #3
-	ldrne	r3, [r1, -r12]!
-	add	r2, r12
-	lsl	r12, #3
-	lsr	r3, r12
-	subs	r2, #4
-	lsl	r3, r12
-	ror	r0, r12
-	bls	2f
-1:	adds	r0, r3
-	ldr	r3, [r1, #4]!
-	adc	r0, #0
-	subs	r2, #4
-	bhi	1b
-2:	rsb	r2, #0
-	lsl	r2, #3
-	lsl	r3, r2
-	adds	r0, r0, r3, lsr r2
-	adc	r0, #0
-	ror	r0, r12
-	mov	r1, #0
-	adds	r0, r0, r0, lsl #16
-	// sum = (sum >> 16) + (sum & 0xffff)
-	adc	r0, r1, r0, lsr #16
-	// sum += sum >> 16
-	add	r0, r0, r0, lsr #16
-	// ~sum & 0xffff
-	mov	r0, r0, lsl #16
-	lsr	r0, #16
-	bx	lr
-
 CODE32_FN get_cpsr
 	mrs	r0, CPSR
 	bx	lr
