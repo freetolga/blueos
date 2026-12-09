@@ -2,5 +2,4 @@
 ~/SM-B310E/build/qemu/build/qemu-system-arm -M b310e,boot-mode=ours \
   -drive if=none,id=os,format=raw,file=build/blueos.bin \
   -drive file=~/spreadtrum_flash/flash.bin,format=raw,if=none,id=nor \
-  -D qemu.log -d int --trace sc6530_lcdc_refresh --trace sc6530_uart_tx \
-  -monitor telnet:127.0.0.1:4548,server,nowait
+  -D qemu.log -d int --trace sc6530_lcdc_refresh --trace sc6530_uart_tx

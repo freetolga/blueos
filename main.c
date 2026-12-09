@@ -617,7 +617,7 @@ int main(int argc, char **argv) {
     xTaskCreate(vTaskKeypad,  "key",   512,  NULL, tskIDLE_PRIORITY + 3, NULL);
     xTaskCreate(vTaskRefresh, "vsync", 512,  NULL, tskIDLE_PRIORITY + 2, NULL);
     xTaskCreate(vTaskUsbShell, "usbshell", 2048, NULL, tskIDLE_PRIORITY + 2, NULL);
-    xTaskCreate(vTaskRepl,    "repl",  4096, NULL, tskIDLE_PRIORITY, NULL);
+    xTaskCreate(vTaskRepl,    "repl",  1024, NULL, tskIDLE_PRIORITY, NULL);
 
     usb_init();
     usb_irq_enable();
