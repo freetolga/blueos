@@ -1,3 +1,5 @@
 build-*
 build_*
+build
+build_sim
 build_sc6530_modern
