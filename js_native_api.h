@@ -17,4 +17,11 @@ enum {
 /* JerryScript'e tum ortak fonksiyon ve sabitleri kaydeder */
 void js_native_api_register(void);
 
+#ifndef BLUEOS_SIM
+#include <stdbool.h>
+void js_native_set_app_active(bool active);
+bool js_native_is_app_active(void);
+void js_native_push_key(int hw_key);
+#endif
+
 #endif /* JS_NATIVE_API_H */

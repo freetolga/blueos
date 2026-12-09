@@ -6,6 +6,7 @@
 #include "sdio.h"
 #include "microfat.h"
 #include "jerryscript.h"
+#include "js_native_api.h"
 
 extern void repl_puts(char *s);
 extern void repl_putc(char c);
@@ -84,7 +85,9 @@ uint32_t alloc_size = (size + 511u) & ~511u;
     }
     buf[size] = '\0';
 
+    js_native_set_app_active(true);
     jerry_value_t res = jerry_eval((const jerry_char_t *)buf, size, JERRY_PARSE_NO_OPTS);
+    js_native_set_app_active(false);
     free(buf);
 
     if (jerry_value_is_exception(res)) {

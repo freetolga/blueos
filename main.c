@@ -13,6 +13,7 @@
 #include "task.h"
 #include "semphr.h"
 #include "blue_semaphore.h"
+#include "js_native_api.h"
 
 #include "js_repl.h"
 int js_run_file(const char *path);
@@ -391,6 +392,10 @@ static void vTaskKeypad(void *pvParameters) {
     for (;;) {
         int type = sys_event(&key);
         if (type == EVENT_KEYDOWN) {
+            if (js_native_is_app_active()) {
+                js_native_push_key(key);
+                continue;
+            }
             if (lcd_mutex != NULL) xSemaphoreTake(lcd_mutex, portMAX_DELAY);
             if (input_write_mutex != NULL) xSemaphoreTake(input_write_mutex, portMAX_DELAY);
 

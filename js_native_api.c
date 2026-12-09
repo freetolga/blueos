@@ -10,6 +10,8 @@
 #include "FreeRTOS.h"
 #include "task.h"
 #include "semphr.h"
+#include "queue.h"
+
 
 typedef struct {
     uint8_t *fb;
@@ -69,9 +71,12 @@ static void hal_flip(void) {
     /* B310E dogrudan framebuffer'a cizer; gerekirse LCD flush buraya eklenir */
 }
 
-static int hal_key(void) {
-    int k = 0;
-    if (sys_event(&k) != EVENT_KEYDOWN) return BLUE_KEY_NONE;
+#include "queue.h"
+
+static QueueHandle_t g_key_queue = NULL;
+static volatile bool g_app_active = false;
+
+static int map_hw_key(int k) {
     switch (k) {
         case KEYPAD_UP:
         case KEYPAD_2:     return BLUE_KEY_UP;
@@ -89,6 +94,37 @@ static int hal_key(void) {
     }
 }
 
+void js_native_set_app_active(bool active) {
+    if (g_key_queue == NULL) {
+        g_key_queue = xQueueCreate(16, sizeof(int));
+    }
+    if (active && g_key_queue != NULL) {
+        xQueueReset(g_key_queue);
+    }
+    g_app_active = active;
+}
+
+bool js_native_is_app_active(void) {
+    return g_app_active;
+}
+
+void js_native_push_key(int hw_key) {
+    if (!g_app_active || g_key_queue == NULL) return;
+    int mapped = map_hw_key(hw_key);
+    if (mapped != BLUE_KEY_NONE) {
+        xQueueSend(g_key_queue, &mapped, 0);
+    }
+}
+
+static int hal_key(void) {
+    if (g_key_queue == NULL) return BLUE_KEY_NONE;
+    int k = BLUE_KEY_NONE;
+    if (xQueueReceive(g_key_queue, &k, 0) == pdTRUE) {
+        return k;
+    }
+    return BLUE_KEY_NONE;
+}
+
 static void hal_sleep(uint32_t ms) {
     vTaskDelay(pdMS_TO_TICKS(ms));
 }
@@ -96,6 +132,7 @@ static void hal_sleep(uint32_t ms) {
 static uint32_t hal_ticks(void) {
     return (uint32_t)(xTaskGetTickCount() * portTICK_PERIOD_MS);
 }
+
 #else
 /* SDL3 simulatoru bu 7 fonksiyonu saglar */
 extern int      hal_scr_w(void);
