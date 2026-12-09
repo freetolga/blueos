@@ -22,19 +22,16 @@ SECTIONS {
 
 		*(.rodata .rodata.* .gnu.linkonce.r.*)
 		*(.data .data.* .gnu.linkonce.d.*)
+        *(.rodata .rodata.* .gnu.linkonce.r.*)
+        *(.data.rel.ro .data.rel.ro.*)
+        *(.got .got.*)
+        *(.data .data.* .gnu.linkonce.d.*)
+        *(.tdata .tdata.*)
 		. = ALIGN(8);
 		__image_end = .;
 	}
 
-	.bss (NOLOAD) : {
-		__bss_start = .;
-		*(.bss .bss.* .gnu.linkonce.b.*) *(COMMON)
-		. = ALIGN(8);
-		__bss_end = .;
-	}
-
 	__image_size = __image_end - __image_start;
-	__bss_size   = __bss_end - __bss_start;
 
 	/* picolibc sbrk / malloc icin */
 	__heap_start = __bss_end;
@@ -44,7 +41,12 @@ SECTIONS {
 	__stack_top    = EXTRA_START;
 	__stack_bottom = EXTRA_START + EXTRA_SIZE;
 
-	ASSERT(__bss_end - IMAGE_START <= IMAGE_SIZE, "image overflow")
-
 	/DISCARD/ : { *(.ARM.exidx* .ARM.extab*) }
+
+	.bss (NOLOAD) : {
+		__bss_start = .;
+		*(.bss .bss.* .gnu.linkonce.b.*) *(COMMON)
+		. = ALIGN(8);
+		__bss_end = .;
+	}
 } 

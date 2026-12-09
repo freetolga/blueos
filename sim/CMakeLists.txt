@@ -36,7 +36,7 @@ target_compile_options(jerry-math PRIVATE
 # --- Simulator Executable ---
 add_executable(blueos_sim
     sim_sdl3.c
-    "${CMAKE_CURRENT_SOURCE_DIR}/../js_native_api.c"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../api/js_native_api.c"
 )
 
 target_compile_definitions(blueos_sim PRIVATE BLUEOS_SIM=1)

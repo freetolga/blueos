@@ -62,11 +62,11 @@ set(__THREAD_LOCAL_STORAGE 0)
 add_subdirectory("${THIRD_PARTY}/picolibc")
 # 5. blueos.elf hedefi (TWO_STAGE=0)
 add_executable(blueos.elf
-    "${CMAKE_CURRENT_SOURCE_DIR}/main.c"
-    "${CMAKE_CURRENT_SOURCE_DIR}/plot.c"
-    "${CMAKE_CURRENT_SOURCE_DIR}/js_runner.c"
-    "${CMAKE_CURRENT_SOURCE_DIR}/js_native_api.c"
-    "${CMAKE_CURRENT_SOURCE_DIR}/js_repl.c"
+    "${CMAKE_CURRENT_SOURCE_DIR}/core/main.c"
+    "${CMAKE_CURRENT_SOURCE_DIR}/core/plot.c"
+    "${CMAKE_CURRENT_SOURCE_DIR}/core/js_runner.c"
+    "${CMAKE_CURRENT_SOURCE_DIR}/core/js_repl.c"
+    "${CMAKE_CURRENT_SOURCE_DIR}/api/js_native_api.c"
     ${ARCH_SOURCES}
 )
 
@@ -87,7 +87,7 @@ target_include_directories(blueos.elf PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/font/
 )
 
-target_link_options(blueos.elf PRIVATE ${ARCH_LFLAGS})
+target_link_options(blueos.elf PRIVATE ${ARCH_LFLAGS} -Wl,--orphan-handling=warn)
 
 target_link_libraries(blueos.elf PRIVATE
     freertos_kernel
@@ -100,12 +100,4 @@ target_link_libraries(blueos.elf PRIVATE
 
 set(BLUEOS_TEXT "${CMAKE_CURRENT_BINARY_DIR}/blueos.text.bin")
 set(BLUEOS_BIN  "${CMAKE_CURRENT_BINARY_DIR}/blueos.bin")
-
-add_custom_command(
-    OUTPUT "${BLUEOS_BIN}"
-    COMMAND "${CMAKE_OBJCOPY}" -O binary -j .text "$<TARGET_FILE:blueos.elf>" "${BLUEOS_TEXT}"
-    COMMAND "${CMAKE_COMMAND}" -E cat "${BLUEOS_TEXT}" "$<TARGET_FILE:blueos.elf>" > "${BLUEOS_BIN}"
-    DEPENDS blueos.elf
-    COMMENT "Uretiliyor: blueos.bin"
-)
-add_custom_target(blueos_bin ALL DEPENDS "${BLUEOS_BIN}")
+include(${CMAKE_CURRENT_SOURCE_DIR}/arch/${ARCH}/link.cmake)
