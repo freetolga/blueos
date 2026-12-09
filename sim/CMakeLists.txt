@@ -42,7 +42,7 @@ add_executable(blueos_sim
 target_compile_definitions(blueos_sim PRIVATE BLUEOS_SIM=1)
 
 target_include_directories(blueos_sim PRIVATE
-    "${CMAKE_CURRENT_SOURCE_DIR}/.."
+    "${CMAKE_CURRENT_SOURCE_DIR}/../include/"
 )
 
 target_link_libraries(blueos_sim PRIVATE
