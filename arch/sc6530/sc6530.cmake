@@ -32,6 +32,7 @@ set(ARCH_SOURCES
     ${CMAKE_CURRENT_LIST_DIR}/asmcode.s
     ${CMAKE_CURRENT_LIST_DIR}/syscalls.c
     ${CMAKE_CURRENT_LIST_DIR}/init.c
+    ${CMAKE_CURRENT_LIST_DIR}/dvfs.c
     ${CMAKE_CURRENT_LIST_DIR}/syscode.c
     ${CMAKE_CURRENT_LIST_DIR}/syscomm.c
     ${CMAKE_CURRENT_LIST_DIR}/usb_shell.c

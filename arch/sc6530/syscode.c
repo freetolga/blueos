@@ -6,7 +6,6 @@
 
 #define INTC_IRQ_STS  MEM4(0x80000000u + 0x00u)
 #define INTC_IRQ_EN   MEM4(0x80000000u + 0x08u)
-
 #define IRQ_KPD_BIT   10u  /* SC6530 Keypad IRQ (0x00000400) */
 #define IRQ_LCDC_BIT  22u  /* SC6530 LCDC IRQ   (0x00400000) */
 BaseType_t sc6530_periph_irq_handler(void);
@@ -1139,4 +1138,5 @@ void sys_wdg_reset(unsigned val) {
 	adi_write(wdg + 0x20, ~0xe551);
 	for (;;);
 }
+
 

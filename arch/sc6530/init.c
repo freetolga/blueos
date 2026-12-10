@@ -8,6 +8,8 @@
 #include "kernel.h"
 
 #define SC6530_CLK_CFG_REG (*(volatile uint32_t *)0x8b000040u)
+extern void dvfs_set_idle_26mhz(void);
+extern void dvfs_set_fast(void);
 
 typedef enum {
     CPU_FREQ_26MHZ  = 0, /* 00: 26 MHz  */
@@ -35,10 +37,12 @@ void cpu_set_freq(cpu_freq_t freq) {
 extern void cpu_wfi(void);
 
 void vApplicationIdleHook(void) {
-    cpu_freq_t prev = g_cpu_freq;
-    cpu_set_freq(CPU_FREQ_26MHZ);
+    uint32_t zero = 0;
+
+    dvfs_set_idle_26mhz();
+
+    /* ARM926EJ-S Wait For Interrupt (WFI) */
     cpu_wfi();
-    cpu_set_freq(prev);
 }
 
 void mmu_init(void) {

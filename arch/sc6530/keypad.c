@@ -11,6 +11,11 @@
 #define DEL       0x7F
 #define MOD_SHIFT (1u << 0) /* # tusu: buyuk harf */
 #define MOD_SYM   (1u << 1) /* * tusu: JS sembolleri */
+#define PICK_KEY(abc, sym) \
+    ((modmask & MOD_SYM) \
+        ? key_wraparound(sym, &repeats, sizeof(sym)) \
+        : key_wraparound(abc, &repeats, sizeof(abc)))
+
 
 static const char key_1_abc[] = {',', '.', '?', '!', '\'', '\"', '-', '@', ';', '/', '_', '1'};
 static const char key_2_abc[] = {'a', 'b', 'c', '2'};
@@ -197,11 +202,6 @@ void vTaskKeypad(void *pvParameters) {
             repeats = 0;
         }
 
-#define PICK_KEY(abc, sym) \
-    ((modmask & MOD_SYM) \
-        ? key_wraparound(sym, &repeats, sizeof(sym)) \
-        : key_wraparound(abc, &repeats, sizeof(abc)))
-
         switch (key) {
             case KEYPAD_1: c = PICK_KEY(key_1_abc, key_1_sym); break;
             case KEYPAD_2: c = PICK_KEY(key_2_abc, key_2_sym); break;
@@ -241,7 +241,6 @@ void vTaskKeypad(void *pvParameters) {
             default:
                 break;
         }
-#undef PICK_KEY
 
         if (!(modmask & MOD_SYM) && (modmask & MOD_SHIFT) && c >= 'a' && c <= 'z') {
             c = (char)(c - ('a' - 'A'));
