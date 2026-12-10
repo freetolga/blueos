@@ -48,6 +48,8 @@ target_link_libraries(freertos_kernel_port PRIVATE
     freertos_config
 )
 
+# 4a. microrl
+add_subdirectory(${THIRD_PARTY}/microrl)
 
 
 # 4b. jerryscript motoru
@@ -90,6 +92,7 @@ add_custom_target(splentt_font_obj DEPENDS "${SPLEENTT_OBJ}")
 add_executable(blueos.elf
     "${CMAKE_CURRENT_SOURCE_DIR}/core/main.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/core/plot.c"
+    "${CMAKE_CURRENT_SOURCE_DIR}/core/repl.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/core/js_runner.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/core/js_repl.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/api/js_native_api.c"
@@ -111,7 +114,7 @@ target_compile_definitions(blueos.elf PRIVATE
 
 target_include_directories(blueos.elf PRIVATE
     ${INCLUDE_DIRS}
-    ${CMAKE_CURRENT_SOURCE_DIR}/font/
+    ${THIRD_PARTY}/microrl/src/
 )
 
 target_link_options(blueos.elf PRIVATE ${ARCH_LFLAGS} -Wl,--orphan-handling=warn)
@@ -122,6 +125,7 @@ target_link_libraries(blueos.elf PRIVATE
     gcc
     c
     jerry-core
+    microrl
 )
 
 # final binary

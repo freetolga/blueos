@@ -85,10 +85,16 @@ void keypad_irq_push_from_isr(int type, int key, BaseType_t *pxHigherPriorityTas
 }
 
 void input_submit(char c) {
-    input_box[input_write_pos] = c;
-    lcd_putc(c);
-    input_write_pos++;
-    lcd_mark_dirty();
+    input_box[input_write_pos++] = c;
+    if (input_ready_sem != NULL) {
+        xSemaphoreGive(input_ready_sem);
+    }
+}
+
+void input_submit_wide(const char *s) {
+    while (*s != '\0') {
+        input_submit(*s++);
+    }
 }
 
 static void finalize_key(keypad_state_t *s) {
@@ -109,55 +115,22 @@ static inline char pick_key(const keypad_state_t *s) {
 
 static void keypad_0_func(keypad_state_t *s) {
     input_submit(' ');
-    s->c = 0;
     s->repeats = 0;
-}
-
-static void keypad_up_func(keypad_state_t *s) {
-    if (s->c != 0) {
-        fill_rect_rgb565(con.cx, con.cy, FONT_ADVANCE_X, FONT_GLYPH_H, con.bg);
-        s->c = 0;
-        s->repeats = 0;
-    }
-    while (input_write_pos != s->line_start) {
-        input_write_pos--;
-        input_box[input_write_pos] = '\0';
-        lcd_backspace();
-    }
-    for (uint8_t i = 0; i < last_cmd_len; i++) {
-        input_submit(last_cmd[i]);
-    }
-    s->prev_key = 0;
-    lcd_mark_dirty();
 }
 
 static void keypad_rsoft_func(keypad_state_t *s) {
     if (s->c != 0) {
-        fill_rect_rgb565(con.cx, con.cy, FONT_ADVANCE_X, FONT_GLYPH_H, con.bg);
-        s->c = 0;
         s->repeats = 0;
         s->prev_key = 0;
-    } else if (input_write_pos != input_read_pos) {
-        input_write_pos--;
-        input_box[input_write_pos] = '\0';
-        lcd_backspace();
+    } else {
+        input_submit(0x7F);
     }
     lcd_mark_dirty();
 }
 
 static void keypad_center_func(keypad_state_t *s) {
-    while (input_box[input_write_pos] != '\0') {
-        input_write_pos++;
-    }
-    uint8_t len = (uint8_t)(input_write_pos - s->line_start);
-    if (len > 0) {
-        for (uint8_t i = 0; i < len; i++) {
-            last_cmd[i] = input_box[(uint8_t)(s->line_start + i)];
-        }
-        last_cmd_len = len;
-    }
+    if(s->c != 0) finalize_key(s);
     input_submit('\n');
-    s->line_start = input_write_pos;
     input_ready = true;
     if (input_ready_sem != NULL) {
         xSemaphoreGive(input_ready_sem);
@@ -169,21 +142,14 @@ static void keypad_center_func(keypad_state_t *s) {
 
 static void keypad_nav_func(keypad_state_t *s) {
     if (s->c != 0) {
-        fill_rect_rgb565(con.cx, con.cy, FONT_ADVANCE_X, FONT_GLYPH_H, con.bg);
-        s->c = 0;
         s->repeats = 0;
     }
-    if (s->key == KEYPAD_LEFT && input_write_pos > s->line_start) {
-        input_write_pos--;
-        if (con.cx >= FONT_ADVANCE_X) {
-            con.cx -= FONT_ADVANCE_X;
-        } else if (con.cy >= FONT_GLYPH_H) {
-            con.cy -= FONT_GLYPH_H;
-            con.cx = (con.w / FONT_ADVANCE_X - 1) * FONT_ADVANCE_X;
-        }
-    } else if (s->key == KEYPAD_RIGHT && input_box[input_write_pos] != '\0') {
-        lcd_putc(input_box[input_write_pos]);
-        input_write_pos++;
+    switch(s->key) {
+        case KEYPAD_LEFT: input_submit_wide("\033[D"); break;
+        case KEYPAD_RIGHT: input_submit_wide("\033[C"); break;
+        case KEYPAD_UP: input_submit_wide("\033[A"); break;
+        // merak ettim :D
+        case KEYPAD_DOWN: input_submit_wide("\033[B"); break;
     }
     s->prev_key = 0;
     lcd_mark_dirty();
@@ -202,7 +168,8 @@ static void keypad_mod_func(keypad_state_t *s) {
 static const keypad_fn_t key_special_funcs[128] = {
     [KEYPAD_0]      = keypad_0_func,
     [KEYPAD_CENTER] = keypad_center_func,
-    [KEYPAD_UP]     = keypad_up_func,
+    [KEYPAD_UP]     = keypad_nav_func,
+    [KEYPAD_DOWN]     = keypad_nav_func,
     [KEYPAD_RSOFT]  = keypad_rsoft_func,
     [KEYPAD_LEFT]   = keypad_nav_func,
     [KEYPAD_RIGHT]  = keypad_nav_func,

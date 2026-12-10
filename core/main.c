@@ -26,7 +26,7 @@ volatile uint8_t output_read_pos = 0, output_write_pos = 0;
 volatile SemaphoreHandle_t input_read_mutex = NULL;
 volatile SemaphoreHandle_t input_write_mutex = NULL;
 volatile SemaphoreHandle_t output_write_mutex = NULL;
-
+extern void vTaskRepl(void *pvParameters);
 
 int repl_getc(void) {
     for (;;) {
@@ -69,10 +69,7 @@ void repl_putc(char c) {
     if (output_write_mutex != NULL && xTaskGetSchedulerState() == taskSCHEDULER_RUNNING) xSemaphoreGive(output_write_mutex);
 }
 
-static void vTaskRepl(void *pvParameters) {
-    (void)pvParameters;
-    js_repl_run();
-}
+
 
 int main(int argc, char **argv) {
     (void)argc;
