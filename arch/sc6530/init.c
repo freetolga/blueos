@@ -102,15 +102,6 @@ void clean_input_box(char *input_box, int n) {
     }
 }
 
-char key_wraparound(const char *key_chars, int *i, int max) {
-    int n = *i;
-    if (n < 0 || n >= max)
-        n = 0;
-    char c = key_chars[n];
-    *i = (n + 1) % max;
-    return c;
-}
-
 void lcd_backspace(void) {
     if (con.cx >= FONT_ADVANCE_X) {
         con.cx -= FONT_ADVANCE_X;
