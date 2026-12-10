@@ -20,15 +20,10 @@ endif()
 
 set(LDSCRIPT "${CMAKE_CURRENT_LIST_DIR}/sc6530.ld")
 set(ARCH_LFLAGS
-    -Wl,--defsym,IMAGE_START=0x34000000
-    -pie -nostartfiles -nodefaultlibs -nostdlib
+    -nostartfiles -nodefaultlibs -nostdlib
     "-T${LDSCRIPT}"
     -Wl,--gc-sections
-    -Wl,-z,notext
-    -Wl,-z,norelro
-    -Wl,-Bsymbolic
     -Wl,--build-id=none
-    -I,"${CMAKE_CURRENT_LIST_DIR}/include"
 )
 
 set(ARCH_SOURCES

@@ -60,6 +60,26 @@ target_compile_options(jerry-core PRIVATE
 # 4c. picolibc
 set(__THREAD_LOCAL_STORAGE 0)
 add_subdirectory("${THIRD_PARTY}/picolibc")
+
+# 4d. spleentt font
+set(SPLEENTT_DIR "${CMAKE_SOURCE_DIR}/third_party/spleentt-5x8-font")
+set(SPLEENTT_PSF "${SPLEENTT_DIR}/SpleenttMedium.psf")
+set(SPLEENTT_OBJ "${CMAKE_CURRENT_BINARY_DIR}/spleentt_font.o")
+
+add_custom_command(
+    OUTPUT "${SPLEENTT_OBJ}"
+    COMMAND "${CMAKE_OBJCOPY}" -I binary -O elf32-littlearm -B arm
+            --rename-section .data=.rodata.font,contents,alloc,load,readonly,data
+            --redefine-sym _binary_SpleenttMedium_psf_start=_font_psf_start
+            --redefine-sym _binary_SpleenttMedium_psf_end=_font_psf_end
+            SpleenttMedium.psf "${SPLEENTT_OBJ}"
+    WORKING_DIRECTORY "${SPLEENTT_DIR}"
+    DEPENDS "${SPLEENTT_PSF}"
+    COMMENT "Font bolumu uretiliyor: .rodata.font"
+)
+
+add_custom_target(splentt_font_obj DEPENDS "${SPLEENTT_OBJ}")
+
 # 5. blueos.elf hedefi (TWO_STAGE=0)
 add_executable(blueos.elf
     "${CMAKE_CURRENT_SOURCE_DIR}/core/main.c"
@@ -68,6 +88,7 @@ add_executable(blueos.elf
     "${CMAKE_CURRENT_SOURCE_DIR}/core/js_repl.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/api/js_native_api.c"
     ${ARCH_SOURCES}
+    ${SPLEENTT_OBJ}
 )
 
 set_target_properties(blueos.elf PROPERTIES SUFFIX "")
@@ -98,6 +119,7 @@ target_link_libraries(blueos.elf PRIVATE
     jerry-core
 )
 
+# final binary
 set(BLUEOS_TEXT "${CMAKE_CURRENT_BINARY_DIR}/blueos.text.bin")
 set(BLUEOS_BIN  "${CMAKE_CURRENT_BINARY_DIR}/blueos.bin")
 include(${CMAKE_CURRENT_SOURCE_DIR}/arch/${ARCH}/link.cmake)

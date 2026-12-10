@@ -9,10 +9,91 @@
 #include "semphr.h"
 #include "lcd.h"
 
+typedef struct {
+    const uint8_t *glyphs;
+    uint32_t glyph_count;
+    uint32_t charsize;
+    uint32_t width;
+    uint32_t height;
+    uint32_t advance_x;
+} psf_font_t;
+
 volatile void *framebuf_mem;
 volatile uint16_t *framebuf;
 volatile lcd_con_t con;
 volatile SemaphoreHandle_t lcd_mutex;
+
+static psf_font_t g_font;
+
+static uint32_t read_le32(const uint8_t *p) {
+    return (uint32_t)p[0] |
+           ((uint32_t)p[1] << 8) |
+           ((uint32_t)p[2] << 16) |
+           ((uint32_t)p[3] << 24);
+}
+
+static int font_init_psf(psf_font_t *f) {
+    const uint8_t *p = _font_psf_start;
+    size_t sz = (size_t)(_font_psf_end - _font_psf_start);
+    if (!p || sz < 4)
+        return -1;
+
+    /* PSF1 magic: 0x36 0x04 */
+    if (p[0] == 0x36 && p[1] == 0x04) {
+        uint8_t mode = p[2];
+        uint8_t charsize = p[3];
+        uint32_t count = (mode & 0x01u) ? 512u : 256u;
+        if (charsize == 0 || sz < 4u + (size_t)count * charsize)
+            return -1;
+        f->glyphs = p + 4;
+        f->glyph_count = count;
+        f->charsize = charsize;
+        f->width = 8;
+        f->height = charsize;
+        f->advance_x = 6; /* 5px govde + 1px bosluk */
+        return 0;
+    }
+
+    /* PSF2 magic: 0x72 0xb5 0x4a 0x86 */
+    if (sz >= 32 && read_le32(p) == 0x864ab572u) {
+        uint32_t headersize = read_le32(p + 8);
+        uint32_t count      = read_le32(p + 16);
+        uint32_t charsize   = read_le32(p + 20);
+        uint32_t height     = read_le32(p + 24);
+        uint32_t width      = read_le32(p + 28);
+        if (charsize == 0 || height == 0 || width == 0 ||
+            sz < (size_t)headersize + (size_t)count * charsize)
+            return -1;
+        f->glyphs = p + headersize;
+        f->glyph_count = count;
+        f->charsize = charsize;
+        f->width = width;
+        f->height = height;
+        f->advance_x = (width >= 6) ? 6u : (width + 1u);
+        return 0;
+    }
+
+    return -1;
+}
+
+static const uint8_t *font_glyph(unsigned char ch) {
+    if (!g_font.glyphs || g_font.glyph_count == 0)
+        return NULL;
+
+    uint32_t idx = (ch < g_font.glyph_count) ? (uint32_t)ch : (uint32_t)'?';
+    if (idx >= g_font.glyph_count)
+        idx = 0;
+
+    return g_font.glyphs + ((size_t)idx * g_font.charsize);
+}
+
+static inline unsigned font_w(void) {
+    return g_font.advance_x ? g_font.advance_x : 6u;
+}
+
+static inline unsigned font_h(void) {
+    return g_font.height ? g_font.height : 8u;
+}
 
 void lcd_appinit(void) {
     struct sys_display *disp = &sys_data.display;
@@ -33,7 +114,7 @@ void framebuf_alloc(void) {
 
 static inline void put_pixel_rgb565(uint8_t *fb, unsigned w, unsigned h,
                                     unsigned x, unsigned y, uint16_t color) {
-    if (x >= w || y >= h)
+    if (!fb || x >= w || y >= h)
         return;
     size_t off = ((size_t)y * w + x) * 2;
     fb[off]     = (uint8_t)(color & 0xFF);
@@ -41,6 +122,8 @@ static inline void put_pixel_rgb565(uint8_t *fb, unsigned w, unsigned h,
 }
 
 void fill_rect_rgb565(unsigned x0, unsigned y0, unsigned rw, unsigned rh, uint16_t color) {
+    if (!con.fb)
+        return;
     uint8_t lo = (uint8_t)(color & 0xFF);
     uint8_t hi = (uint8_t)(color >> 8);
     for (unsigned y = y0; y < y0 + rh && y < con.h; y++) {
@@ -53,16 +136,18 @@ void fill_rect_rgb565(unsigned x0, unsigned y0, unsigned rw, unsigned rh, uint16
 }
 
 void invert_rect_rgb565(unsigned x0, unsigned y0, unsigned rw, unsigned rh) {
+    if (!con.fb)
+        return;
     for (unsigned y = y0; y < y0 + rh && y < con.h; y++) {
         size_t off = ((size_t)y * con.w + x0) * 2;
-        uint8_t lo = (uint8_t)(con.fb[off] & 0xFF);
-        uint8_t hi = (uint8_t)(con.fb[off] >> 8);
         for (unsigned x = x0; x < x0 + rw && x < con.w; x++) {
-            con.fb[off++] = ~lo;
-            con.fb[off++] = ~hi;
+            con.fb[off]     = (uint8_t)(~con.fb[off]);
+            con.fb[off + 1] = (uint8_t)(~con.fb[off + 1]);
+            off += 2;
         }
     }
 }
+
 void lcd_con_clear(void) {
     fill_rect_rgb565(0, 0, con.w, con.h, con.bg);
     con.cx = 0;
@@ -79,7 +164,7 @@ void lcd_con_init(uint8_t *fb, unsigned w, unsigned h, uint16_t fg, uint16_t bg)
 }
 
 void lcd_con_scroll(void) {
-    unsigned line_h = FONT_GLYPH_H;
+    unsigned line_h = font_h();
     unsigned max_rows = con.h / line_h;
     if (max_rows <= 1) {
         lcd_con_clear();
@@ -93,7 +178,7 @@ void lcd_con_scroll(void) {
 }
 
 void lcd_con_newline(void) {
-    unsigned line_h = FONT_GLYPH_H;
+    unsigned line_h = font_h();
     unsigned max_rows = con.h / line_h;
     con.cx = 0;
 
@@ -108,8 +193,23 @@ void lcd_con_newline(void) {
     }
 }
 
+static void draw_glyph_cell(unsigned x, unsigned y, char ch, uint16_t fg, uint16_t bg) {
+    unsigned adv_x = font_w();
+    unsigned gh    = font_h();
+    const uint8_t *glyph = font_glyph((unsigned char)ch);
+
+    for (unsigned row = 0; row < gh; row++) {
+        uint8_t bits = glyph ? glyph[row] : 0;
+        for (unsigned col = 0; col < adv_x; col++) {
+            uint16_t color = (col < 8 && (bits & (0x80u >> col))) ? fg : bg;
+            put_pixel_rgb565(con.fb, con.w, con.h, x + col, y + row, color);
+        }
+    }
+}
+
 void lcd_putc(char ch) {
     unsigned char c = (unsigned char)ch;
+    unsigned adv_x = font_w();
 
     if (c == '\r') {
         con.cx = 0;
@@ -120,47 +220,23 @@ void lcd_putc(char ch) {
         return;
     }
     if (c == '\t') {
-        unsigned tab_w = FONT_ADVANCE_X * 4;
+        unsigned tab_w = adv_x * 4;
         con.cx = (con.cx / tab_w + 1) * tab_w;
-        if (con.cx + FONT_ADVANCE_X > con.w)
+        if (con.cx + adv_x > con.w)
             lcd_con_newline();
         return;
     }
 
-    if (con.cx + FONT_ADVANCE_X > con.w) {
+    if (con.cx + adv_x > con.w) {
         lcd_con_newline();
     }
 
-    if (c < FONT_FIRST_CHAR || c > FONT_LAST_CHAR) {
-        c = '?';
-    }
-
-    const uint8_t *glyph = cozette_latin[c - FONT_FIRST_CHAR];
-    for (unsigned row = 0; row < FONT_GLYPH_H; row++) {
-        uint8_t bits = glyph[row];
-        for (unsigned col = 0; col < FONT_ADVANCE_X; col++) {
-            uint16_t color = (bits & (0x80 >> col)) ? con.fg : con.bg;
-            put_pixel_rgb565(con.fb, con.w, con.h, con.cx + col, con.cy + row, color);
-        }
-    }
-    con.cx += FONT_ADVANCE_X;
+    draw_glyph_cell(con.cx, con.cy, (char)c, con.fg, con.bg);
+    con.cx += adv_x;
 }
 
 void lcd_key_preview(char ch) {
-    unsigned char c = (unsigned char)ch;
-
-    if (c < FONT_FIRST_CHAR || c > FONT_LAST_CHAR) {
-        c = '?';
-    }
-
-    const uint8_t *glyph = cozette_latin[c - FONT_FIRST_CHAR];
-    for (unsigned row = 0; row < FONT_GLYPH_H; row++) {
-        uint8_t bits = glyph[row];
-        for (unsigned col = 0; col < FONT_ADVANCE_X; col++) {
-            uint16_t color = (bits & (0x80 >> col)) ? con.bg : con.fg;
-            put_pixel_rgb565(con.fb, con.w, con.h, con.cx + col, con.cy + row, color);
-        }
-    }
+    draw_glyph_cell(con.cx, con.cy, ch, con.bg, con.fg);
 }
 
 __attribute__((format(printf, 1, 2)))
@@ -192,6 +268,10 @@ int lcd_printf(const char *fmt, ...) {
 void lcd_system_init(void) {
     struct sys_display *disp = &sys_data.display;
     unsigned w = disp->w2, h = disp->h2;
+
+    if (font_init_psf(&g_font) != 0) {
+        _debug_msg("lcd: Spleentt PSF parse failed");
+    }
 
     if (!framebuf) {
         framebuf_alloc();

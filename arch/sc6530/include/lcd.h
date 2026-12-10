@@ -4,7 +4,6 @@
 #include "FreeRTOS.h"
 #include "task.h"
 #include "semphr.h"
-#include "cozette-latin.h"
 #define LCDC_BASE ((lcdc_base_t*)0x20d00000)
 typedef struct {
     uint8_t *fb;
@@ -35,3 +34,5 @@ void lcd_backspace(void);
 extern volatile void *framebuf_mem;
 extern volatile uint16_t *framebuf;
 extern volatile lcd_con_t con;
+extern const uint8_t _font_psf_start[];
+extern const uint8_t _font_psf_end[];

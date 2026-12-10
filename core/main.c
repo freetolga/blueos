@@ -7,7 +7,6 @@
 #include <string.h>
 #include "arch.h"
 #include "lcd.h"
-#include "cozette-latin.h"
 #include "plot.h"
 
 #include "FreeRTOS.h"

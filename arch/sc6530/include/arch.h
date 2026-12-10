@@ -1,5 +1,6 @@
 #pragma once
 #include <stdint.h>
+#include <stdio.h>
 #include "keypad.h"
 #include "lcd.h"
 
@@ -101,3 +102,14 @@ void keytrn_init(void);
 void lcd_appinit(void);
 extern void sys_prep_vectors(uint32_t *ttb);
 extern void sys_set_handlers(void);
+void *sbrk(ptrdiff_t incr);
+void _debug_msg(const char *msg);
+static int uart_putc(char c, FILE *file);
+int *__errno(void);
+extern char __heap_start[];
+extern char __heap_end[];
+extern uintptr_t heap_ptr;
+extern int g_errno ;
+extern FILE *const stdin ;
+extern FILE *const stdout;
+extern FILE *const stderr;
