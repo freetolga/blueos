@@ -1,4 +1,6 @@
 #pragma once
+#include "FreeRTOS.h"
+#include "semphr.h"
 #include <stdint.h>
 
 #define KEYPAD_BASE ((keypad_base_t*)0x87000000)
@@ -41,3 +43,6 @@ enum { KEYPAD_ENUM(X) };
 
 /* freeRTOS tasks */
 void vTaskKeypad(void *pvParameters);
+void keypad_irq_init(void);
+void keypad_irq_push_from_isr(int type, int key, BaseType_t *pxHigherPriorityTaskWoken);
+extern volatile xSemaphoreHandle input_ready_sem;

@@ -34,103 +34,112 @@ static uint32_t fast_rand(void) {
 
 /* ---------- JerryScript Yardimcilari ---------- */
 static int arg_int(const jerry_value_t args[], jerry_length_t cnt, jerry_length_t idx, int def) {
-    if (idx >= cnt) return def;
-    return (int)jerry_value_as_int32(args[idx]);
+    if (idx >= cnt || !jerry_value_is_number(args[idx])) return def;
+    return (int)jerry_get_number_value(args[idx]);
 }
 
 /* cls(color=0) */
-static jerry_value_t js_cls(const jerry_call_info_t *ci, const jerry_value_t args[], jerry_length_t cnt) {
-    (void)ci;
+static jerry_value_t js_cls(const jerry_value_t func_obj, const jerry_value_t this_val,
+                            const jerry_value_t args[], const jerry_length_t cnt) {
+    (void)func_obj; (void)this_val;
     hal_cls((uint16_t)arg_int(args, cnt, 0, 0));
-    return jerry_undefined();
+    return jerry_create_undefined();
 }
 
 /* rect(x, y, w, h, color) */
-static jerry_value_t js_rect(const jerry_call_info_t *ci, const jerry_value_t args[], jerry_length_t cnt) {
-    (void)ci;
-    if (cnt < 5) return jerry_undefined();
+static jerry_value_t js_rect(const jerry_value_t func_obj, const jerry_value_t this_val,
+                             const jerry_value_t args[], const jerry_length_t cnt) {
+    (void)func_obj; (void)this_val;
+    if (cnt < 5) return jerry_create_undefined();
     hal_rect(arg_int(args, cnt, 0, 0),
              arg_int(args, cnt, 1, 0),
              arg_int(args, cnt, 2, 0),
              arg_int(args, cnt, 3, 0),
              (uint16_t)arg_int(args, cnt, 4, 0xFFFF));
-    return jerry_undefined();
+    return jerry_create_undefined();
 }
 
 /* pixel(x, y, color) */
-static jerry_value_t js_pixel(const jerry_call_info_t *ci, const jerry_value_t args[], jerry_length_t cnt) {
-    (void)ci;
-    if (cnt < 3) return jerry_undefined();
+static jerry_value_t js_pixel(const jerry_value_t func_obj, const jerry_value_t this_val,
+                              const jerry_value_t args[], const jerry_length_t cnt) {
+    (void)func_obj; (void)this_val;
+    if (cnt < 3) return jerry_create_undefined();
     hal_rect(arg_int(args, cnt, 0, 0), arg_int(args, cnt, 1, 0), 1, 1,
              (uint16_t)arg_int(args, cnt, 2, 0xFFFF));
-    return jerry_undefined();
+    return jerry_create_undefined();
 }
 
 /* rgb(r, g, b) -> RGB565 */
-static jerry_value_t js_rgb(const jerry_call_info_t *ci, const jerry_value_t args[], jerry_length_t cnt) {
-    (void)ci;
+static jerry_value_t js_rgb(const jerry_value_t func_obj, const jerry_value_t this_val,
+                            const jerry_value_t args[], const jerry_length_t cnt) {
+    (void)func_obj; (void)this_val;
     int r = arg_int(args, cnt, 0, 0) & 0xFF;
     int g = arg_int(args, cnt, 1, 0) & 0xFF;
     int b = arg_int(args, cnt, 2, 0) & 0xFF;
     uint16_t c = (uint16_t)(((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3));
-    return jerry_number(c);
+    return jerry_create_number(c);
 }
 
 /* flip() */
-static jerry_value_t js_flip(const jerry_call_info_t *ci, const jerry_value_t args[], jerry_length_t cnt) {
-    (void)ci; (void)args; (void)cnt;
+static jerry_value_t js_flip(const jerry_value_t func_obj, const jerry_value_t this_val,
+                             const jerry_value_t args[], const jerry_length_t cnt) {
+    (void)func_obj; (void)this_val; (void)args; (void)cnt;
     hal_flip();
-    return jerry_undefined();
+    return jerry_create_undefined();
 }
 
 /* key() -> BLUE_KEY_* */
-static jerry_value_t js_key(const jerry_call_info_t *ci, const jerry_value_t args[], jerry_length_t cnt) {
-    (void)ci; (void)args; (void)cnt;
-    return jerry_number(hal_key());
+static jerry_value_t js_key(const jerry_value_t func_obj, const jerry_value_t this_val,
+                            const jerry_value_t args[], const jerry_length_t cnt) {
+    (void)func_obj; (void)this_val; (void)args; (void)cnt;
+    return jerry_create_number(hal_key());
 }
 
 /* sleep(ms) */
-static jerry_value_t js_sleep(const jerry_call_info_t *ci, const jerry_value_t args[], jerry_length_t cnt) {
-    (void)ci;
+static jerry_value_t js_sleep(const jerry_value_t func_obj, const jerry_value_t this_val,
+                              const jerry_value_t args[], const jerry_length_t cnt) {
+    (void)func_obj; (void)this_val;
     int ms = arg_int(args, cnt, 0, 16);
     if (ms > 0) hal_sleep((uint32_t)ms);
-    return jerry_undefined();
+    return jerry_create_undefined();
 }
 
 /* ticks() -> ms */
-static jerry_value_t js_ticks(const jerry_call_info_t *ci, const jerry_value_t args[], jerry_length_t cnt) {
-    (void)ci; (void)args; (void)cnt;
-    return jerry_number((double)hal_ticks());
+static jerry_value_t js_ticks(const jerry_value_t func_obj, const jerry_value_t this_val,
+                              const jerry_value_t args[], const jerry_length_t cnt) {
+    (void)func_obj; (void)this_val; (void)args; (void)cnt;
+    return jerry_create_number((double)hal_ticks());
 }
 
 /* rand(max) -> 0..max-1 */
-static jerry_value_t js_rand(const jerry_call_info_t *ci, const jerry_value_t args[], jerry_length_t cnt) {
-    (void)ci;
+static jerry_value_t js_rand(const jerry_value_t func_obj, const jerry_value_t this_val,
+                             const jerry_value_t args[], const jerry_length_t cnt) {
+    (void)func_obj; (void)this_val;
     int max = arg_int(args, cnt, 0, 2);
-    if (max <= 1) return jerry_number(0);
-    return jerry_number((double)(fast_rand() % (uint32_t)max));
+    if (max <= 1) return jerry_create_number(0);
+    return jerry_create_number((double)(fast_rand() % (uint32_t)max));
 }
 
 static void reg_fn(jerry_value_t global, const char *name, jerry_external_handler_t fn) {
-    jerry_value_t k = jerry_string_sz(name);
-    jerry_value_t v = jerry_function_external(fn);
-    jerry_value_t r = jerry_object_set(global, k, v);
-    jerry_value_free(r);
-    jerry_value_free(v);
-    jerry_value_free(k);
+    jerry_value_t k = jerry_create_string((const jerry_char_t *)name);
+    jerry_value_t v = jerry_create_external_function(fn);
+    jerry_value_t r = jerry_set_property(global, k, v);
+    jerry_release_value(r);
+    jerry_release_value(v);
+    jerry_release_value(k);
 }
 
 static void reg_num(jerry_value_t global, const char *name, double num) {
-    jerry_value_t k = jerry_string_sz(name);
-    jerry_value_t v = jerry_number(num);
-    jerry_value_t r = jerry_object_set(global, k, v);
-    jerry_value_free(r);
-    jerry_value_free(v);
-    jerry_value_free(k);
+    jerry_value_t k = jerry_create_string((const jerry_char_t *)name);
+    jerry_value_t v = jerry_create_number(num);
+    jerry_value_t r = jerry_set_property(global, k, v);
+    jerry_release_value(r);
+    jerry_release_value(v);
+    jerry_release_value(k);
 }
 
 void js_native_api_register(void) {
-    jerry_value_t g = jerry_current_realm();
+    jerry_value_t g = jerry_get_global_object();
 
     reg_fn(g, "cls",   js_cls);
     reg_fn(g, "rect",  js_rect);
@@ -152,5 +161,5 @@ void js_native_api_register(void) {
     reg_num(g, "KEY_OK",    BLUE_KEY_OK);
     reg_num(g, "KEY_BACK",  BLUE_KEY_BACK);
 
-    jerry_value_free(g);
+    jerry_release_value(g);
 }

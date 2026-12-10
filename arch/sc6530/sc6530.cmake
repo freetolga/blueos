@@ -21,6 +21,7 @@ endif()
 set(LDSCRIPT "${CMAKE_CURRENT_LIST_DIR}/sc6530.ld")
 set(ARCH_LFLAGS
     -nostartfiles -nodefaultlibs -nostdlib
+    -Wl,--defsym,vfprintf=__i_vfprintf
     "-T${LDSCRIPT}"
     -Wl,--gc-sections
     -Wl,--build-id=none

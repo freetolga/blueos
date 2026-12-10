@@ -29,13 +29,25 @@ volatile SemaphoreHandle_t output_write_mutex = NULL;
 
 
 int repl_getc(void) {
-    while (input_read_pos == input_write_pos || !input_ready) {
-        vTaskDelay(pdMS_TO_TICKS(10));
+    for (;;) {
+        if (input_write_mutex != NULL) xSemaphoreTake(input_write_mutex, portMAX_DELAY);
+
+        if (input_ready && input_read_pos != input_write_pos) {
+            unsigned char ch = (unsigned char)input_box[input_read_pos++];
+            if (input_read_pos == input_write_pos) {
+                input_ready = false;
+            }
+            if (input_write_mutex != NULL) xSemaphoreGive(input_write_mutex);
+            return (int)ch;
+        }
+
+        if (input_write_mutex != NULL) xSemaphoreGive(input_write_mutex);
+
+        /* Enter (KEYPAD_CENTER) basilana kadar sonsuz uykuda kal */
+        if (input_ready_sem != NULL) {
+            xSemaphoreTake(input_ready_sem, portMAX_DELAY);
+        }
     }
-    char c = input_box[input_read_pos++];
-    if (input_read_pos == input_write_pos)
-        input_ready = false;
-    return (unsigned char)c;
 }
 
 void repl_puts(char *s) {

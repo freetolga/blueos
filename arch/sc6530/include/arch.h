@@ -104,7 +104,6 @@ extern void sys_prep_vectors(uint32_t *ttb);
 extern void sys_set_handlers(void);
 void *sbrk(ptrdiff_t incr);
 void _debug_msg(const char *msg);
-static int uart_putc(char c, FILE *file);
 int *__errno(void);
 extern char __heap_start[];
 extern char __heap_end[];

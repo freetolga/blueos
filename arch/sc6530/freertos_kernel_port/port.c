@@ -38,8 +38,8 @@ static void prvSetupTimerInterrupt(void) {
     MEM4(timer + 0x00u) = load;  /* 100 Hz icin 260000 */
     MEM4(timer + 0x0cu) = 1u;    /* timer IRQ enable */
 
-    /* INT_IRQ_ENABLE: SC6530 Timer 2 = bit 23 */
-    MEM4(0x80000008u) = 1u << SC6530_TICK_IRQ_BIT;
+    /* INT_IRQ_ENABLE: SC6530 Timer 2 = bit 23 (mevcut KPD/LCDC bitlerini ezme) */
+    MEM4(0x80000008u) |= (1u << SC6530_TICK_IRQ_BIT);
 
     /* Periyodik (auto-reload) modda baslat */
     MEM4(timer + 0x08u) = 0xc0u;
@@ -130,15 +130,22 @@ void vPortExitCritical(void) {
     }
 }
 
+extern BaseType_t sc6530_periph_irq_handler(void);
+
 void vPortIRQDispatch(void) {
+    BaseType_t need_switch = pdFALSE;
+
     if (prvIsTickInterruptPending()) {
         if (xTaskIncrementTick() != pdFALSE) {
-            vTaskSwitchContext();
-        } else {
-            irq_fn_t orig_irq = SYSCODE_IRQ_HANDLER_PTR;
-            if ((uintptr_t)orig_irq != 0xFFFF0000u && orig_irq != NULL) {
-                orig_irq();
-            }
+            need_switch = pdTRUE;
         }
+    }
+
+    if (sc6530_periph_irq_handler() != pdFALSE) {
+        need_switch = pdTRUE;
+    }
+
+    if (need_switch != pdFALSE) {
+        vTaskSwitchContext();
     }
 }

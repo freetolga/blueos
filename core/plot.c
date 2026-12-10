@@ -4,11 +4,13 @@
 #include "FreeRTOS.h"
 #include "task.h"
 #include "semphr.h"
+#include "jerryscript.h"
+#include "js_native_api.h"
 
-#include <math.h>
 #include <stdlib.h>
 
 extern volatile SemaphoreHandle_t lcd_mutex;
+extern void lcd_mark_dirty(void);
 
 static uint8_t *g_fb = NULL;
 static unsigned g_w = 0;
@@ -22,6 +24,7 @@ static inline void plot_lock(void) {
 static inline void plot_unlock(void) {
     if (lcd_mutex != NULL && xTaskGetSchedulerState() == taskSCHEDULER_RUNNING)
         xSemaphoreGive(lcd_mutex);
+    lcd_mark_dirty();
 }
 
 static inline void put_px(int x, int y, uint16_t color) {
@@ -80,40 +83,45 @@ void plot_axes(double xmin, double xmax, double ymin, double ymax, uint16_t colo
 }
 
 /* JS: cls([color_rgb565]) */
-static jerry_value_t js_cls_handler(const jerry_call_info_t *call_info_p,
+static jerry_value_t js_cls_handler(const jerry_value_t func_obj,
+                                    const jerry_value_t this_val,
                                     const jerry_value_t args_p[],
                                     const jerry_length_t args_cnt) {
-    (void)call_info_p;
+    (void)func_obj;
+    (void)this_val;
     uint16_t bg = 0x0000;
     if (args_cnt >= 1 && jerry_value_is_number(args_p[0])) {
-        bg = (uint16_t)jerry_value_as_number(args_p[0]);
+        bg = (uint16_t)jerry_get_number_value(args_p[0]);
     }
     plot_lock();
     plot_clear(bg);
     plot_unlock();
-    return jerry_undefined();
+    return jerry_create_undefined();
 }
 
 /* JS: plot(fn, [xmin, xmax, ymin, ymax, color_rgb565]) */
-static jerry_value_t js_plot_handler(const jerry_call_info_t *call_info_p,
+static jerry_value_t js_plot_handler(const jerry_value_t func_obj,
+                                     const jerry_value_t this_val,
                                      const jerry_value_t args_p[],
                                      const jerry_length_t args_cnt) {
-    (void)call_info_p;
+    (void)func_obj;
+    (void)this_val;
     if (args_cnt < 1 || !jerry_value_is_function(args_p[0])) {
-        return jerry_throw_sz(JERRY_ERROR_TYPE, "plot(fn, [xmin, xmax, ymin, ymax, color])");
+        return jerry_create_error(JERRY_ERROR_TYPE,
+                                  (const jerry_char_t *)"plot(fn, [xmin, xmax, ymin, ymax, color])");
     }
 
     jerry_value_t fn = args_p[0];
-    double xmin = (args_cnt >= 2 && jerry_value_is_number(args_p[1])) ? jerry_value_as_number(args_p[1]) : -10.0;
-    double xmax = (args_cnt >= 3 && jerry_value_is_number(args_p[2])) ? jerry_value_as_number(args_p[2]) :  10.0;
-    double ymin = (args_cnt >= 4 && jerry_value_is_number(args_p[3])) ? jerry_value_as_number(args_p[3]) : -10.0;
-    double ymax = (args_cnt >= 5 && jerry_value_is_number(args_p[4])) ? jerry_value_as_number(args_p[4]) :  10.0;
+    double xmin = (args_cnt >= 2 && jerry_value_is_number(args_p[1])) ? jerry_get_number_value(args_p[1]) : -10.0;
+    double xmax = (args_cnt >= 3 && jerry_value_is_number(args_p[2])) ? jerry_get_number_value(args_p[2]) :  10.0;
+    double ymin = (args_cnt >= 4 && jerry_value_is_number(args_p[3])) ? jerry_get_number_value(args_p[3]) : -10.0;
+    double ymax = (args_cnt >= 5 && jerry_value_is_number(args_p[4])) ? jerry_get_number_value(args_p[4]) :  10.0;
     uint16_t color = (args_cnt >= 6 && jerry_value_is_number(args_p[5]))
-                     ? (uint16_t)jerry_value_as_number(args_p[5])
+                     ? (uint16_t)jerry_get_number_value(args_p[5])
                      : 0x07E0; /* varsayilan yesil */
 
     if (!g_fb || g_w < 2 || g_h < 2 || xmax <= xmin || ymax <= ymin) {
-        return jerry_undefined();
+        return jerry_create_undefined();
     }
 
     plot_lock();
@@ -124,23 +132,24 @@ static jerry_value_t js_plot_handler(const jerry_call_info_t *call_info_p,
     int prev_x = 0, prev_y = 0;
     double dx = (xmax - xmin) / (double)(g_w - 1);
     double inv_yrange = (double)(g_h - 1) / (ymax - ymin);
+    jerry_value_t undef = jerry_create_undefined();
 
     for (unsigned px = 0; px < g_w; px++) {
         double x = xmin + (double)px * dx;
-        jerry_value_t jx = jerry_number(x);
-        jerry_value_t jy = jerry_call(fn, jerry_undefined(), &jx, 1);
-        jerry_value_free(jx);
+        jerry_value_t jx = jerry_create_number(x);
+        jerry_value_t jy = jerry_call_function(fn, undef, &jx, 1);
+        jerry_release_value(jx);
 
-        if (jerry_value_is_exception(jy) || !jerry_value_is_number(jy)) {
-            jerry_value_free(jy);
+        if (jerry_value_is_error(jy) || !jerry_value_is_number(jy)) {
+            jerry_release_value(jy);
             has_prev = 0;
             continue;
         }
 
-        double y = jerry_value_as_number(jy);
-        jerry_value_free(jy);
+        double y = jerry_get_number_value(jy);
+        jerry_release_value(jy);
 
-        if (!isfinite(y)) {
+        if (!__builtin_isfinite(y)) {
             has_prev = 0;
             continue;
         }
@@ -162,22 +171,23 @@ static jerry_value_t js_plot_handler(const jerry_call_info_t *call_info_p,
         has_prev = 1;
     }
 
+    jerry_release_value(undef);
     plot_unlock();
-    return jerry_undefined();
+    return jerry_create_undefined();
 }
 
 static void register_fn(jerry_value_t global, const char *name, jerry_external_handler_t fn) {
-    jerry_value_t prop = jerry_string_sz(name);
-    jerry_value_t func = jerry_function_external(fn);
-    jerry_value_t res  = jerry_object_set(global, prop, func);
-    jerry_value_free(res);
-    jerry_value_free(func);
-    jerry_value_free(prop);
+    jerry_value_t prop = jerry_create_string((const jerry_char_t *)name);
+    jerry_value_t func = jerry_create_external_function(fn);
+    jerry_value_t res  = jerry_set_property(global, prop, func);
+    jerry_release_value(res);
+    jerry_release_value(func);
+    jerry_release_value(prop);
 }
 
 void plot_register_js(void) {
-    jerry_value_t global = jerry_current_realm();
+    jerry_value_t global = jerry_get_global_object();
     register_fn(global, "plot", js_plot_handler);
     register_fn(global, "cls",  js_cls_handler);
-    jerry_value_free(global);
+    jerry_release_value(global);
 }

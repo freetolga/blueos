@@ -48,6 +48,7 @@ static void hal_cls(uint16_t color) {
 
 static void hal_flip(void) {
     /* B310E dogrudan framebuffer'a cizer; gerekirse LCD flush buraya eklenir */
+    lcd_mark_dirty();
 }
 
 #include "queue.h"

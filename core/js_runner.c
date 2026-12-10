@@ -43,7 +43,8 @@ bool sd_mount(void) {
     }
     memset(&g_fat, 0, sizeof(g_fat));
     g_fat.buf = g_sd_sec_buf;
-    int r2 = fat_init(&g_fat, 0);    lcd_printf("fat_init=%d\n", r2);
+    int r2 = fat_init(&g_fat, 0);
+    lcd_printf("fat_init=%d\n", r2);
     if (r2 != 0) {
         g_sd_ready = false;
         return false;
@@ -70,7 +71,7 @@ int js_run_file(const char *path) {
         return -1;
     }
 
-uint32_t alloc_size = (size + 511u) & ~511u;
+    uint32_t alloc_size = (size + 511u) & ~511u;
     uint8_t *buf = malloc(alloc_size + 1u);
     if (!buf) {
         repl_puts("SD: bellek yetersiz\n");
@@ -90,15 +91,15 @@ uint32_t alloc_size = (size + 511u) & ~511u;
     js_native_set_app_active(false);
     free(buf);
 
-    if (jerry_value_is_exception(res)) {
-        res = jerry_exception_value(res, true);
+    if (jerry_value_is_error(res)) {
+        res = jerry_get_value_from_error(res, true);
         repl_puts("JS Err: ");
     }
 
     jerry_value_t str = jerry_value_to_string(res);
-    if (!jerry_value_is_exception(str)) {
+    if (!jerry_value_is_error(str)) {
         jerry_char_t out[256];
-        jerry_size_t n = jerry_string_to_buffer(str, JERRY_ENCODING_UTF8, out, sizeof(out) - 1);
+        jerry_size_t n = jerry_string_to_utf8_char_buffer(str, out, sizeof(out) - 1);
         out[n] = '\0';
         if (n > 0 && strcmp((char *)out, "undefined") != 0) {
             repl_puts((char *)out);
@@ -106,25 +107,27 @@ uint32_t alloc_size = (size + 511u) & ~511u;
         }
     }
 
-    jerry_value_free(str);
-    jerry_value_free(res);
+    jerry_release_value(str);
+    jerry_release_value(res);
     return 0;
 }
 
 /* JerryScript icinden: load("test.js") */
-static jerry_value_t js_load_handler(const jerry_call_info_t *call_info_p,
+static jerry_value_t js_load_handler(const jerry_value_t func_obj,
+                                     const jerry_value_t this_val,
                                      const jerry_value_t args_p[],
                                      const jerry_length_t args_cnt) {
-    (void)call_info_p;
+    (void)func_obj;
+    (void)this_val;
     if (args_cnt < 1 || !jerry_value_is_string(args_p[0])) {
-        return jerry_throw_sz(JERRY_ERROR_TYPE, "load(\"dosya.js\")");
+        return jerry_create_error(JERRY_ERROR_TYPE, (const jerry_char_t *)"load(\"dosya.js\")");
     }
 
     jerry_char_t path[128];
-    jerry_size_t n = jerry_string_to_buffer(args_p[0], JERRY_ENCODING_UTF8, path, sizeof(path) - 1);
+    jerry_size_t n = jerry_string_to_utf8_char_buffer(args_p[0], path, sizeof(path) - 1);
     path[n] = '\0';
 
-    return jerry_boolean(js_run_file((const char *)path) == 0);
+    return jerry_create_boolean(js_run_file((const char *)path) == 0);
 }
 
 /* microfat FAT_WRITE icin sektor yazma koprusu */
@@ -224,49 +227,52 @@ int js_save_file(const char *path, const char *data, uint32_t len) {
 }
 
 /* JS: save("test.js", "1 + 2") */
-static jerry_value_t js_save_handler(const jerry_call_info_t *call_info_p,
+static jerry_value_t js_save_handler(const jerry_value_t func_obj,
+                                     const jerry_value_t this_val,
                                      const jerry_value_t args_p[],
                                      const jerry_length_t args_cnt) {
-    (void)call_info_p;
+    (void)func_obj;
+    (void)this_val;
     if (args_cnt < 2 || !jerry_value_is_string(args_p[0]) || !jerry_value_is_string(args_p[1])) {
-        return jerry_throw_sz(JERRY_ERROR_TYPE, "save(\"dosya.js\", \"kod\")");
+        return jerry_create_error(JERRY_ERROR_TYPE, (const jerry_char_t *)"save(\"dosya.js\", \"kod\")");
     }
 
     jerry_char_t path[128];
-    jerry_size_t plen = jerry_string_to_buffer(args_p[0], JERRY_ENCODING_UTF8, path, sizeof(path) - 1);
+    jerry_size_t plen = jerry_string_to_utf8_char_buffer(args_p[0], path, sizeof(path) - 1);
     path[plen] = '\0';
 
-    jerry_size_t dlen = jerry_string_length(args_p[1]);
+    jerry_size_t dlen = jerry_get_utf8_string_size(args_p[1]);
     char *code = malloc(dlen + 1u);
     if (!code) {
-        return jerry_throw_sz(JERRY_ERROR_COMMON, "bellek yetersiz");
+        return jerry_create_error(JERRY_ERROR_COMMON, (const jerry_char_t *)"bellek yetersiz");
     }
-    jerry_size_t actual = jerry_string_to_buffer(args_p[1], JERRY_ENCODING_UTF8,
-                                                 (jerry_char_t *)code, dlen);
+    jerry_size_t actual = jerry_string_to_utf8_char_buffer(args_p[1], (jerry_char_t *)code, dlen);
     code[actual] = '\0';
 
     int ok = js_save_file((const char *)path, code, (uint32_t)actual);
     free(code);
-    return jerry_boolean(ok == 0);
+    return jerry_create_boolean(ok == 0);
 }
 #endif
+
 void js_fs_register(void) {
-    jerry_value_t global = jerry_current_realm();
-    jerry_value_t prop = jerry_string_sz("load");
-    jerry_value_t func = jerry_function_external(js_load_handler);
-    jerry_value_t res  = jerry_object_set(global, prop, func);
-    jerry_value_free(res);
-    jerry_value_free(func);
-    jerry_value_free(prop);
-    jerry_value_free(global);
+    jerry_value_t global = jerry_get_global_object();
+
+    jerry_value_t prop = jerry_create_string((const jerry_char_t *)"load");
+    jerry_value_t func = jerry_create_external_function(js_load_handler);
+    jerry_value_t res  = jerry_set_property(global, prop, func);
+    jerry_release_value(res);
+    jerry_release_value(func);
+    jerry_release_value(prop);
+
 #if FAT_WRITE
-    prop = jerry_string_sz("save");
-    func = jerry_function_external(js_save_handler);
-    res  = jerry_object_set(global, prop, func);
-    jerry_value_free(res);
-    jerry_value_free(func);
-    jerry_value_free(prop);
+    prop = jerry_create_string((const jerry_char_t *)"save");
+    func = jerry_create_external_function(js_save_handler);
+    res  = jerry_set_property(global, prop, func);
+    jerry_release_value(res);
+    jerry_release_value(func);
+    jerry_release_value(prop);
 #endif
+
+    jerry_release_value(global);
 }
-
-

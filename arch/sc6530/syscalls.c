@@ -1,4 +1,5 @@
 #include <stdio.h>
+#include <stdbool.h>
 #include <stdint.h>
 #include <stddef.h>
 #include <errno.h>
@@ -69,4 +70,15 @@ void _debug_msg(const char *msg) {
         UART0_TX_REG = (uint8_t)*msg++;
     }
     UART0_TX_REG = '\n';
+}
+
+
+double jerry_port_get_local_time_zone_adjustment(double unix_ms, bool is_utc) {
+    (void)unix_ms;
+    (void)is_utc;
+    return 0.0;
+}
+
+double jerry_port_get_current_time(void) {
+    return 0.0; /* istersen (double)xTaskGetTickCount() * portTICK_PERIOD_MS */
 }

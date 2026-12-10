@@ -1,6 +1,16 @@
 #include "common.h"
 #include "arch.h"
 #include "lcd.h"
+#include "FreeRTOS.h"
+#include "keypad.h"
+
+#define INTC_IRQ_STS  MEM4(0x80000000u + 0x00u)
+#define INTC_IRQ_EN   MEM4(0x80000000u + 0x08u)
+
+#define IRQ_KPD_BIT   10u  /* SC6530 Keypad IRQ (0x00000400) */
+#define IRQ_LCDC_BIT  22u  /* SC6530 LCDC IRQ   (0x00400000) */
+BaseType_t sc6530_periph_irq_handler(void);
+static void irq_handler(void) { (void)sc6530_periph_irq_handler(); }
 
 #include <stdio.h>
 #include <string.h>
@@ -748,9 +758,10 @@ static void lcdc_init(void) {
 		lcdc->cap.base_addr = addr >> 2;
 	}
 
-	sys_start_refresh();
-	sys_wait_refresh();
-	lcdc->irq.en &= ~1;
+    sys_start_refresh();
+    sys_wait_refresh();
+    lcdc->irq.en &= ~1;
+    INTC_IRQ_EN |= (1u << IRQ_LCDC_BIT);
 
 	{
 		uint32_t a = lcdc->img.ctrl;
@@ -900,6 +911,7 @@ static void keypad_init(void) {
 
 	// Required to check the status of the power button.
 	eic_enable();
+    INTC_IRQ_EN |= (1u << IRQ_KPD_BIT);
 }
 
 int sys_event(int *rkey) {
@@ -976,12 +988,24 @@ static void init_charger(void) {
 	}
 }
 
-static void irq_handler(void) {
-	uint32_t timer = LCD_TIMER_ADDR;
-	if (MEM4(timer + 0xc) & 4) {
-		MEM4(timer + 0xc) = 9;
-		lcd_refresh_mono(sys_data.framebuf);
-	}
+BaseType_t sc6530_periph_irq_handler(void) {
+    BaseType_t woken = pdFALSE;
+
+    /* 1. Keypad: INTC bitine bagimli olmadan dogrudan KPD int_raw kontrol et */
+    if (sys_data.keymap_addr && (KEYPAD_BASE->int_raw & 0xffu)) {
+        int key, type;
+        while ((type = sys_event(&key)) != EVENT_END) {
+            keypad_irq_push_from_isr(type, key, &woken);
+        }
+    }
+
+    /* 2. LCDC: dogrudan LCDC irq.raw kontrol et */
+    if ((LCDC_BASE->irq.en & 1u) && (LCDC_BASE->irq.raw & 1u)) {
+        LCDC_BASE->irq.clr |= 1u;
+        lcd_done_from_isr(&woken);
+    }
+
+    return woken;
 }
 
 extern uint8_t int_vectors[], int_vectors_end[];

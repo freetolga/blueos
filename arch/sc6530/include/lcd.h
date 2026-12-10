@@ -20,7 +20,6 @@ void fill_rect_rgb565(unsigned x0, unsigned y0, unsigned rw, unsigned rh, uint16
 void invert_rect_rgb565(unsigned x0, unsigned y0, unsigned rw, unsigned rh) ;
 void lcd_con_clear(void) ;
 void lcd_con_init(uint8_t *fb, unsigned w, unsigned h, uint16_t fg, uint16_t bg) ;
-inline void put_pixel_rgb565(uint8_t *fb, unsigned w, unsigned h,unsigned x, unsigned y, uint16_t color);
 void lcd_con_scroll(void) ;
 void lcd_con_newline(void) ;
 void lcd_putc(char ch) ;
@@ -36,3 +35,12 @@ extern volatile uint16_t *framebuf;
 extern volatile lcd_con_t con;
 extern const uint8_t _font_psf_start[];
 extern const uint8_t _font_psf_end[];
+unsigned lcd_font_w(void);
+unsigned lcd_font_h(void);
+
+#define FONT_ADVANCE_X (lcd_font_w())
+#define FONT_GLYPH_H   (lcd_font_h())
+void lcd_irq_init(TaskHandle_t refresh_task);
+void lcd_mark_dirty(void);
+void lcd_done_from_isr(BaseType_t *pxHigherPriorityTaskWoken);
+void lcd_wait_done_irq(void);

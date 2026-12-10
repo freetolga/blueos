@@ -5,6 +5,7 @@ set(ARCH      "sc6530" CACHE STRING "port-specific folder")
 set(LIBC_SDIO 0 CACHE STRING "0: USB mode, 3: SD card mode")
 set(LTO       0 CACHE STRING "1: enable -flto, 0: disable -flto")
 set(QEMU      0 CACHE STRING "1: build for qemu, 0: build for real hardware")
+set(CMAKE_BUILD_TYPE "MinSizeRel")
 
 set(THIRD_PARTY  "${CMAKE_CURRENT_SOURCE_DIR}/third_party/")
 
@@ -50,12 +51,17 @@ target_link_libraries(freertos_kernel_port PRIVATE
 
 
 # 4b. jerryscript motoru
-set(JERRY_MATH OFF CACHE BOOL "" FORCE)
+set(JERRY_PROFILE "es5.1" CACHE STRING "" FORCE)
+set(JERRY_MATH ON CACHE BOOL "" FORCE)
+set(JERRY_SYSTEM_ALLOCATOR ON CACHE BOOL "" FORCE)
+set(JERRY_ERROR_MESSAGES OFF CACHE BOOL "" FORCE)
+set(JERRY_LINE_INFO OFF CACHE BOOL "" FORCE)
 set(JERRY_CMDLINE OFF CACHE BOOL "" FORCE)
-set(JERRY_EXT     OFF CACHE BOOL "" FORCE)
-add_subdirectory("${THIRD_PARTY}/jerryscript")
+set(JERRY_PORT_DEFAULT OFF CACHE BOOL "" FORCE)
+add_subdirectory(third_party/jerryscript)
+target_compile_options(jerry-core PRIVATE -Wno-error)
 target_compile_options(jerry-core PRIVATE
-    $<$<COMPILE_LANGUAGE:C>:${COMMON_CFLAGS} -std=c99 -pedantic -Wno-error=unterminated-string-initialization> 
+    $<$<COMPILE_LANGUAGE:C>:${COMMON_CFLAGS} -std=c99 -pedantic -Wno-error=missing-declarations -Wno-error=unterminated-string-initialization> 
 )
 # 4c. picolibc
 set(__THREAD_LOCAL_STORAGE 0)
@@ -115,7 +121,6 @@ target_link_libraries(blueos.elf PRIVATE
     freertos_config
     gcc
     c
-    m
     jerry-core
 )
 

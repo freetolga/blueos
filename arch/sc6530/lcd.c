@@ -9,6 +9,9 @@
 #include "semphr.h"
 #include "lcd.h"
 
+extern const uint8_t _font_psf_start[];
+extern const uint8_t _font_psf_end[];
+
 typedef struct {
     const uint8_t *glyphs;
     uint32_t glyph_count;
@@ -21,9 +24,37 @@ typedef struct {
 volatile void *framebuf_mem;
 volatile uint16_t *framebuf;
 volatile lcd_con_t con;
-volatile SemaphoreHandle_t lcd_mutex;
+volatile SemaphoreHandle_t lcd_mutex = NULL;
 
 static psf_font_t g_font;
+static TaskHandle_t g_refresh_task = NULL;
+static SemaphoreHandle_t g_lcd_done_sem = NULL;
+
+void lcd_irq_init(TaskHandle_t refresh_task) {
+    g_refresh_task = refresh_task;
+    if (!g_lcd_done_sem) {
+        g_lcd_done_sem = xSemaphoreCreateBinary();
+    }
+}
+
+void lcd_mark_dirty(void) {
+    if (g_refresh_task != NULL && xTaskGetSchedulerState() == taskSCHEDULER_RUNNING) {
+        xTaskNotifyGive(g_refresh_task);
+    }
+}
+
+/* SC6530 LCDC transfer-done IRQ handler icinden cagrilir */
+void lcd_done_from_isr(BaseType_t *pxHigherPriorityTaskWoken) {
+    if (g_lcd_done_sem != NULL) {
+        xSemaphoreGiveFromISR(g_lcd_done_sem, pxHigherPriorityTaskWoken);
+    }
+}
+
+void lcd_wait_done_irq(void) {
+    if (g_lcd_done_sem != NULL) {
+        xSemaphoreTake(g_lcd_done_sem, pdMS_TO_TICKS(50));
+    }
+}
 
 static uint32_t read_le32(const uint8_t *p) {
     return (uint32_t)p[0] |
@@ -38,7 +69,6 @@ static int font_init_psf(psf_font_t *f) {
     if (!p || sz < 4)
         return -1;
 
-    /* PSF1 magic: 0x36 0x04 */
     if (p[0] == 0x36 && p[1] == 0x04) {
         uint8_t mode = p[2];
         uint8_t charsize = p[3];
@@ -50,11 +80,10 @@ static int font_init_psf(psf_font_t *f) {
         f->charsize = charsize;
         f->width = 8;
         f->height = charsize;
-        f->advance_x = 6; /* 5px govde + 1px bosluk */
+        f->advance_x = 6;
         return 0;
     }
 
-    /* PSF2 magic: 0x72 0xb5 0x4a 0x86 */
     if (sz >= 32 && read_le32(p) == 0x864ab572u) {
         uint32_t headersize = read_le32(p + 8);
         uint32_t count      = read_le32(p + 16);
@@ -87,27 +116,25 @@ static const uint8_t *font_glyph(unsigned char ch) {
     return g_font.glyphs + ((size_t)idx * g_font.charsize);
 }
 
-static inline unsigned font_w(void) {
+unsigned lcd_font_w(void) {
     return g_font.advance_x ? g_font.advance_x : 6u;
 }
 
-static inline unsigned font_h(void) {
+unsigned lcd_font_h(void) {
     return g_font.height ? g_font.height : 8u;
 }
 
 void lcd_appinit(void) {
     struct sys_display *disp = &sys_data.display;
-    int w = disp->w1, h = disp->h1;
-    disp->w2 = w;
-    disp->h2 = h;
+    disp->w2 = disp->w1;
+    disp->h2 = disp->h1;
 }
 
 void framebuf_alloc(void) {
     struct sys_display *disp = &sys_data.display;
-    int w = disp->w2, h = disp->h2;
-    size_t size = (size_t)w * h;
-    uint8_t *p;
-    framebuf_mem = p = malloc(size * 2 + 31);
+    size_t size = (size_t)disp->w2 * disp->h2;
+    uint8_t *p = malloc(size * 2 + 31);
+    framebuf_mem = p;
     p += -(intptr_t)p & 31;
     framebuf = (void *)p;
 }
@@ -152,6 +179,7 @@ void lcd_con_clear(void) {
     fill_rect_rgb565(0, 0, con.w, con.h, con.bg);
     con.cx = 0;
     con.cy = 0;
+    lcd_mark_dirty();
 }
 
 void lcd_con_init(uint8_t *fb, unsigned w, unsigned h, uint16_t fg, uint16_t bg) {
@@ -164,7 +192,7 @@ void lcd_con_init(uint8_t *fb, unsigned w, unsigned h, uint16_t fg, uint16_t bg)
 }
 
 void lcd_con_scroll(void) {
-    unsigned line_h = font_h();
+    unsigned line_h = lcd_font_h();
     unsigned max_rows = con.h / line_h;
     if (max_rows <= 1) {
         lcd_con_clear();
@@ -178,7 +206,7 @@ void lcd_con_scroll(void) {
 }
 
 void lcd_con_newline(void) {
-    unsigned line_h = font_h();
+    unsigned line_h = lcd_font_h();
     unsigned max_rows = con.h / line_h;
     con.cx = 0;
 
@@ -194,8 +222,8 @@ void lcd_con_newline(void) {
 }
 
 static void draw_glyph_cell(unsigned x, unsigned y, char ch, uint16_t fg, uint16_t bg) {
-    unsigned adv_x = font_w();
-    unsigned gh    = font_h();
+    unsigned adv_x = lcd_font_w();
+    unsigned gh    = lcd_font_h();
     const uint8_t *glyph = font_glyph((unsigned char)ch);
 
     for (unsigned row = 0; row < gh; row++) {
@@ -209,7 +237,7 @@ static void draw_glyph_cell(unsigned x, unsigned y, char ch, uint16_t fg, uint16
 
 void lcd_putc(char ch) {
     unsigned char c = (unsigned char)ch;
-    unsigned adv_x = font_w();
+    unsigned adv_x = lcd_font_w();
 
     if (c == '\r') {
         con.cx = 0;
@@ -237,6 +265,7 @@ void lcd_putc(char ch) {
 
 void lcd_key_preview(char ch) {
     draw_glyph_cell(con.cx, con.cy, ch, con.bg, con.fg);
+    lcd_mark_dirty();
 }
 
 __attribute__((format(printf, 1, 2)))
@@ -262,6 +291,7 @@ int lcd_printf(const char *fmt, ...) {
     if (lcd_mutex != NULL && xTaskGetSchedulerState() == taskSCHEDULER_RUNNING)
         xSemaphoreGive(lcd_mutex);
 
+    lcd_mark_dirty();
     return len;
 }
 

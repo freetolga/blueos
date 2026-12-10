@@ -11,9 +11,12 @@ EXTRA_SIZE  = 0x9000;     /* 36 KB IRAM stack */
 
 ENTRY(_start)
 SECTIONS {
-	.text IMAGE_START : {
+
+    .text IMAGE_START : {
 		__image_start = .;
 		*(.text._start) *(.text .text.*)
+		*(.glue_7) *(.glue_7t) *(.vfp11_veneer) *(.v4_bx)
+		*(.iplt)
 
 		. = ALIGN(4);
 		__init_array_start = .;
@@ -22,12 +25,17 @@ SECTIONS {
 		__init_array_end = .;
 
 		*(.rodata .rodata.* .gnu.linkonce.r.*)
+		*(.data.rel.ro .data.rel.ro.*)
+		*(.got .got.*)
+		*(.igot.plt)
 		*(.data .data.* .gnu.linkonce.d.*)
-        *(.rodata .rodata.* .gnu.linkonce.r.*)
-        *(.data.rel.ro .data.rel.ro.*)
-        *(.got .got.*)
-        *(.data .data.* .gnu.linkonce.d.*)
-        *(.tdata .tdata.*)
+		*(.tdata .tdata.*)
+		. = ALIGN(8);
+	}
+
+	.rel.dyn : {
+		*(.rel.iplt)
+		*(.rel.dyn)
 		. = ALIGN(8);
 		__image_end = .;
 	}

@@ -75,12 +75,20 @@ void mmu_init(void) {
 
 void vTaskRefresh(void *pvParameters) {
     (void)pvParameters;
+    /* Acilis ekranini bir kez bas */
+    if (lcd_mutex != NULL) xSemaphoreTake(lcd_mutex, portMAX_DELAY);
+    sys_start_refresh();
+    if (lcd_mutex != NULL) xSemaphoreGive(lcd_mutex);
+    lcd_wait_done_irq();
+
     for (;;) {
+        ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+
         if (lcd_mutex != NULL) xSemaphoreTake(lcd_mutex, portMAX_DELAY);
         sys_start_refresh();
-        sys_wait_refresh();
         if (lcd_mutex != NULL) xSemaphoreGive(lcd_mutex);
-        vTaskDelay(pdMS_TO_TICKS(32));
+
+        lcd_wait_done_irq();
     }
 }
 
@@ -144,8 +152,11 @@ void arch_init(void) {
     lcd_printf("BlueOS v0.0.1\n");
     lcd_mutex = xSemaphoreCreateMutex();
     keypad_mutex = xSemaphoreCreateMutex();
-    xTaskCreate(vTaskKeypad,  "key",   512,  NULL, tskIDLE_PRIORITY + 3, NULL);
-    xTaskCreate(vTaskRefresh,  "vsync",   512,  NULL, tskIDLE_PRIORITY + 3, NULL);
+    keypad_irq_init();
+    TaskHandle_t refresh_handle = NULL;
+    xTaskCreate(vTaskKeypad,  "key",   512, NULL, tskIDLE_PRIORITY + 3, NULL);
+    xTaskCreate(vTaskRefresh, "vsync", 512, NULL, tskIDLE_PRIORITY + 3, &refresh_handle);
+    lcd_irq_init(refresh_handle);
 }
 
 

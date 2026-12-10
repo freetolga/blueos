@@ -20,39 +20,40 @@ extern void js_native_api_register(void);
 /* jerry_value_t -> UTF-8 string yazdirma yardimcisi */
 static void print_jerry_val(jerry_value_t val) {
     jerry_value_t str = jerry_value_to_string(val);
-    if (!jerry_value_is_exception(str)) {
+    if (!jerry_value_is_error(str)) {
         jerry_char_t buf[128];
-        jerry_size_t sz = jerry_string_to_buffer(str, JERRY_ENCODING_UTF8,
-                                                 buf, sizeof(buf) - 1);
+        jerry_size_t sz = jerry_string_to_utf8_char_buffer(str, buf, sizeof(buf) - 1);
         buf[sz] = '\0';
         repl_puts((const char *)buf);
     }
-    jerry_value_free(str);
+    jerry_release_value(str);
 }
 
 /* JS icinden print(...) cagrisi */
-static jerry_value_t js_print_handler(const jerry_call_info_t *call_info_p,
+static jerry_value_t js_print_handler(const jerry_value_t func_obj,
+                                      const jerry_value_t this_val,
                                       const jerry_value_t args_p[],
                                       const jerry_length_t args_cnt) {
-    (void)call_info_p;
+    (void)func_obj;
+    (void)this_val;
     for (jerry_length_t i = 0; i < args_cnt; i++) {
         if (i > 0) repl_putc(' ');
         print_jerry_val(args_p[i]);
     }
     repl_puts("\r\n");
-    return jerry_undefined();
+    return jerry_create_undefined();
 }
 
 static void register_print(void) {
-    jerry_value_t global = jerry_current_realm();
-    jerry_value_t name   = jerry_string_sz("print");
-    jerry_value_t func   = jerry_function_external(js_print_handler);
+    jerry_value_t global = jerry_get_global_object();
+    jerry_value_t name   = jerry_create_string((const jerry_char_t *)"print");
+    jerry_value_t func   = jerry_create_external_function(js_print_handler);
 
-    jerry_value_t res = jerry_object_set(global, name, func);
-    jerry_value_free(res);
-    jerry_value_free(func);
-    jerry_value_free(name);
-    jerry_value_free(global);
+    jerry_value_t res = jerry_set_property(global, name, func);
+    jerry_release_value(res);
+    jerry_release_value(func);
+    jerry_release_value(name);
+    jerry_release_value(global);
 }
 
 /* Satir okuyucu (backspace + echo destekli) */
@@ -86,6 +87,7 @@ void js_repl_run(void) {
     repl_puts("[R1]\n");
     jerry_init(JERRY_INIT_EMPTY);
     repl_puts("[R1]\n");
+    register_print();
     plot_register_js();
     js_fs_register();
     js_native_api_register();
@@ -105,20 +107,20 @@ void js_repl_run(void) {
         if (len == 0) continue;
 
         jerry_value_t res = jerry_eval((const jerry_char_t *)line, len, JERRY_PARSE_NO_OPTS);
-        if (jerry_value_is_exception(res)) {
-            res = jerry_exception_value(res, true);
+        if (jerry_value_is_error(res)) {
+            res = jerry_get_value_from_error(res, true);
             repl_puts("Err: ");
         }
 
         jerry_value_t str = jerry_value_to_string(res);
-        if (!jerry_value_is_exception(str)) {
+        if (!jerry_value_is_error(str)) {
             jerry_char_t out[256];
-            jerry_size_t n = jerry_string_to_buffer(str, JERRY_ENCODING_UTF8, out, sizeof(out) - 1);
+            jerry_size_t n = jerry_string_to_utf8_char_buffer(str, out, sizeof(out) - 1);
             out[n] = '\0';
             repl_puts((char *)out);
             repl_putc('\n');
         }
-        jerry_value_free(str);
-        jerry_value_free(res);
+        jerry_release_value(str);
+        jerry_release_value(res);
     }
 }
