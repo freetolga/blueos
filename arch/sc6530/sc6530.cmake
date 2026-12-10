@@ -35,13 +35,9 @@ set(ARCH_SOURCES
     ${CMAKE_CURRENT_LIST_DIR}/dvfs.c
     ${CMAKE_CURRENT_LIST_DIR}/syscode.c
     ${CMAKE_CURRENT_LIST_DIR}/syscomm.c
-    ${CMAKE_CURRENT_LIST_DIR}/usb_shell.c
-    ${CMAKE_CURRENT_LIST_DIR}/usbio.c
     ${CMAKE_CURRENT_LIST_DIR}/lcd.s
     ${CMAKE_CURRENT_LIST_DIR}/lcd.c
     ${CMAKE_CURRENT_LIST_DIR}/keypad.c
-    ${CMAKE_CURRENT_SOURCE_DIR}/drivers/sdio.c
-    ${CMAKE_CURRENT_SOURCE_DIR}/drivers/microfat.c
     ${CMAKE_CURRENT_LIST_DIR}/jerry_port.c
     ${CMAKE_CURRENT_LIST_DIR}/setjmp.S
 )

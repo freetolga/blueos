@@ -2,7 +2,6 @@ cmake_minimum_required(VERSION 3.18)
 project(blueos LANGUAGES C ASM)
 
 set(ARCH      "sc6530" CACHE STRING "port-specific folder")
-set(LIBC_SDIO 0 CACHE STRING "0: USB mode, 3: SD card mode")
 set(LTO       0 CACHE STRING "1: enable -flto, 0: disable -flto")
 set(QEMU      0 CACHE STRING "1: build for qemu, 0: build for real hardware")
 set(CMAKE_BUILD_TYPE "MinSizeRel")
@@ -91,10 +90,7 @@ add_custom_target(splentt_font_obj DEPENDS "${SPLEENTT_OBJ}")
 # 5. blueos.elf hedefi (TWO_STAGE=0)
 add_executable(blueos.elf
     "${CMAKE_CURRENT_SOURCE_DIR}/core/main.c"
-    "${CMAKE_CURRENT_SOURCE_DIR}/core/plot.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/core/repl.c"
-    "${CMAKE_CURRENT_SOURCE_DIR}/core/js_runner.c"
-    "${CMAKE_CURRENT_SOURCE_DIR}/core/js_repl.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/api/js_native_api.c"
     ${ARCH_SOURCES}
     ${SPLEENTT_OBJ}

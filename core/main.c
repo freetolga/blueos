@@ -7,14 +7,12 @@
 #include <string.h>
 #include "arch.h"
 #include "lcd.h"
-#include "plot.h"
 
 #include "FreeRTOS.h"
 #include "task.h"
 #include "semphr.h"
 #include "js_native_api.h"
 
-#include "js_repl.h"
 int js_run_file(const char *path);
 
 volatile uint16_t gpio_data[16];
@@ -80,7 +78,6 @@ int main(int argc, char **argv) {
 
     arch_init();
     xTaskCreate(vTaskRepl,    "repl",  1024, NULL, tskIDLE_PRIORITY, NULL);
-    plot_init((uint8_t *)framebuf, 128, 160);
     /* Preemptive scheduler baslar, normalde geri donmez */
     vTaskStartScheduler();
 }
