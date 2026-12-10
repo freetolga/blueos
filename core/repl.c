@@ -12,7 +12,12 @@ static microrl_t g_rl;
 static char g_ml_buf[ML_BUF_SIZE];
 static size_t g_ml_len = 0;
 static int wrap_rows = 0;
+static bool cursor_drawn = false;
+static unsigned cursor_x = 0;
+static unsigned cursor_y = 0;
 static void repl_print(const char *s);
+static void repl_cursor_show(void);
+static void repl_cursor_hide(void);
 
 static int repl_getc(void) {
     for (;;) {
@@ -89,7 +94,7 @@ static int repl_execute(int argc, const char * const *argv) {
     if (len == 0 && g_ml_len > 0) {
         g_ml_len = 0;
         g_ml_buf[0] = '\0';
-        g_rl.prompt_str = "> ";
+        g_rl.prompt_str = ">";
         return 0;
     }
 
@@ -102,7 +107,7 @@ static int repl_execute(int argc, const char * const *argv) {
 
     if (js_brace_balance(g_ml_buf) > 0) {
         /* Blok henuz kapanmadi -> sonraki satiri iste */
-        g_rl.prompt_str = "... ";
+        g_rl.prompt_str = "...";
         return 0;
     }
 
@@ -110,12 +115,13 @@ static int repl_execute(int argc, const char * const *argv) {
     repl_eval_buffer();
     g_ml_len = 0;
     g_ml_buf[0] = '\0';
-    g_rl.prompt_str = "> ";
+    g_rl.prompt_str = ">";
     return 0;
 }
 
 static void repl_print(const char *s) {
     if (lcd_mutex != NULL) xSemaphoreTake(lcd_mutex, portMAX_DELAY);
+    repl_cursor_hide();
 
     while (*s) {
         if (s[0] == '\033' && s[1] == '[') {
@@ -168,6 +174,7 @@ static void repl_print(const char *s) {
         s++;
     }
 
+    repl_cursor_show();
     lcd_mark_dirty();
     if (lcd_mutex != NULL) xSemaphoreGive(lcd_mutex);
 }
@@ -177,10 +184,25 @@ void vTaskRepl(void *pvParameters) {
     jerry_init(JERRY_INIT_EMPTY);
     microrl_init(&g_rl, repl_print);
     microrl_set_execute_callback(&g_rl, repl_execute);
-
     int c = 0;
-    do {
+    while((c = repl_getc()) >= 0) {
         microrl_insert_char(&g_rl, c);
         lcd_mark_dirty();
-    } while((c = repl_getc()) >= 0);
+    }
+}
+
+static void repl_cursor_hide(void) {
+    if (cursor_drawn) {
+        invert_rect_rgb565(cursor_x, cursor_y, FONT_ADVANCE_X, FONT_GLYPH_H);
+        cursor_drawn = false;
+    }
+}
+
+static void repl_cursor_show(void) {
+    if (!cursor_drawn && con.cx + FONT_ADVANCE_X <= con.w && con.cy + FONT_GLYPH_H <= con.h) {
+        cursor_x = con.cx;
+        cursor_y = con.cy;
+        invert_rect_rgb565(cursor_x, cursor_y, FONT_ADVANCE_X, FONT_GLYPH_H);
+        cursor_drawn = true;
+    }
 }
