@@ -11,6 +11,7 @@
 static microrl_t g_rl;
 static char g_ml_buf[ML_BUF_SIZE];
 static size_t g_ml_len = 0;
+static int wrap_rows = 0;
 static void repl_print(const char *s);
 
 static int repl_getc(void) {
@@ -125,19 +126,43 @@ static void repl_print(const char *s) {
             char cmd = *s ? *s++ : 0;
 
             if (cmd == 'D') { /* Sola git */
-                while (n-- > 0 && con.cx >= FONT_ADVANCE_X) con.cx -= FONT_ADVANCE_X;
+                unsigned cols = con.w / FONT_ADVANCE_X;
+                while (n-- > 0) {
+                    if (con.cx >= FONT_ADVANCE_X) {
+                        con.cx -= FONT_ADVANCE_X;
+                    } else if (wrap_rows > 0 && con.cy >= FONT_GLYPH_H) {
+                        con.cy -= FONT_GLYPH_H;
+                        con.cx = (cols - 1u) * FONT_ADVANCE_X;
+                        wrap_rows--;
+                    }
+                }
             } else if (cmd == 'C') { /* Saga git */
-                while (n-- > 0 && con.cx + FONT_ADVANCE_X < con.w) con.cx += FONT_ADVANCE_X;
+                while (n-- > 0) {
+                    con.cx += FONT_ADVANCE_X;
+                    if (con.cx + FONT_ADVANCE_X > con.w) {
+                        lcd_con_newline();
+                        wrap_rows++;
+                    }
+                }
             } else if (cmd == 'K') { /* Satir sonuna kadar sil */
                 fill_rect_rgb565(con.cx, con.cy, con.w - con.cx, FONT_GLYPH_H, con.bg);
             }
             continue;
         }
         if (*s == '\r') {
+            if (wrap_rows > 0 && con.cy >= (unsigned)wrap_rows * FONT_GLYPH_H) {
+                con.cy -= (unsigned)wrap_rows * FONT_GLYPH_H;
+            }
+            wrap_rows = 0;
             con.cx = 0;
         } else if (*s == '\b') {
             lcd_backspace();
         } else {
+            if (*s == '\n') {
+                wrap_rows = 0;
+            } else if (*s >= ' ' && con.cx + FONT_ADVANCE_X > con.w) {
+                wrap_rows++;
+            }
             lcd_putc(*s);
         }
         s++;
@@ -153,7 +178,7 @@ void vTaskRepl(void *pvParameters) {
     microrl_init(&g_rl, repl_print);
     microrl_set_execute_callback(&g_rl, repl_execute);
 
-    char c = 0;
+    int c = 0;
     do {
         microrl_insert_char(&g_rl, c);
         lcd_mark_dirty();

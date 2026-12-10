@@ -8,6 +8,7 @@
 #include "keypad.h"
 #include "lcd.h"
 #include "kernel.h"
+#include "microrl.h"
 
 #define SCREEN_TIMEOUT_MS   30000u
 #define KEY_COMMIT_MS       1000u
@@ -123,7 +124,7 @@ static void keypad_rsoft_func(keypad_state_t *s) {
         s->repeats = 0;
         s->prev_key = 0;
     } else {
-        input_submit(0x7F);
+        input_submit(KEY_BS);
     }
     lcd_mark_dirty();
 }

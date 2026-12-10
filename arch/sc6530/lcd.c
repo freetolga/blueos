@@ -264,6 +264,9 @@ void lcd_putc(char ch) {
 }
 
 void lcd_key_preview(char ch) {
+    if (con.cx + lcd_font_w() > con.w) {
+        lcd_con_newline();
+    }
     draw_glyph_cell(con.cx, con.cy, ch, con.bg, con.fg);
     lcd_mark_dirty();
 }
