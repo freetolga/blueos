@@ -92,6 +92,7 @@ add_custom_target(splentt_font_obj DEPENDS "${SPLEENTT_OBJ}")
 add_executable(blueos.elf
     "${CMAKE_CURRENT_SOURCE_DIR}/core/main.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/core/repl.c"
+    "${CMAKE_CURRENT_SOURCE_DIR}/core/js_runner.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/api/js_native_api.c"
     "${FPDOOM}/fpdoom/sdio.c"
     "${FPDOOM}/fpdoom/microfat.c"
@@ -102,7 +103,7 @@ add_executable(blueos.elf
 set_target_properties(blueos.elf PROPERTIES SUFFIX "")
 
 target_compile_options(blueos.elf PRIVATE
-    $<$<COMPILE_LANGUAGE:C>:${COMMON_CFLAGS} -std=c99 -pedantic>
+    $<$<COMPILE_LANGUAGE:C>:${COMMON_CFLAGS} -std=c99 -pedantic -DSDIO_USE_DMA=0 -DSDIO_HIGHSPEED=0>
     $<$<COMPILE_LANGUAGE:ASM>:${ARCH_CFLAGS}>
     $<$<COMPILE_LANGUAGE:ASM>:-Wa,-I${CMAKE_CURRENT_SOURCE_DIR}/arch/sc6530>
 )
@@ -114,6 +115,7 @@ target_compile_definitions(blueos.elf PRIVATE
 target_include_directories(blueos.elf PRIVATE
     ${INCLUDE_DIRS}
     ${THIRD_PARTY}/microrl/src/
+    ${FPDOOM}/fpdoom/
 )
 
 target_link_options(blueos.elf PRIVATE ${ARCH_LFLAGS} -Wl,--orphan-handling=warn)
