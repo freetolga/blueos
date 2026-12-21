@@ -19,6 +19,7 @@ static void repl_print(const char *s);
 static void repl_cursor_show(void);
 static void repl_cursor_hide(void);
 void js_fs_register(void);
+void js_native_api_register(void);
 
 static int repl_getc(void) {
     for (;;) {
@@ -185,6 +186,7 @@ void vTaskRepl(void *pvParameters) {
     jerry_init(JERRY_INIT_EMPTY);
     microrl_init(&g_rl, repl_print);
     js_fs_register();
+    js_native_api_register();
     microrl_set_execute_callback(&g_rl, repl_execute);
     int c = 0;
     while((c = repl_getc()) >= 0) {
