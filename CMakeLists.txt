@@ -7,6 +7,7 @@ set(QEMU      0 CACHE STRING "1: build for qemu, 0: build for real hardware")
 set(CMAKE_BUILD_TYPE "MinSizeRel")
 
 set(THIRD_PARTY  "${CMAKE_CURRENT_SOURCE_DIR}/third_party/")
+set(FPDOOM       "${THIRD_PARTY}/fpdoom")
 
 set(COMMON_CFLAGS "")
 set(INCLUDE_DIRS  "${CMAKE_CURRENT_SOURCE_DIR}/include")
@@ -92,6 +93,8 @@ add_executable(blueos.elf
     "${CMAKE_CURRENT_SOURCE_DIR}/core/main.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/core/repl.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/api/js_native_api.c"
+    "${FPDOOM}/fpdoom/sdio.c"
+    "${FPDOOM}/fpdoom/microfat.c"
     ${ARCH_SOURCES}
     ${SPLEENTT_OBJ}
 )

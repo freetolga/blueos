@@ -16,3 +16,6 @@
 [submodule "third_party/microrl"]
 	path = third_party/microrl
 	url = https://git.disroot.org/librecat/microrl.git
+[submodule "third_party/fpdoom"]
+	path = third_party/fpdoom
+	url = https://github.com/ilyakurdyukov/fpdoom
