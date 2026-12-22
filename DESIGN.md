@@ -34,7 +34,7 @@ BlueOS uses a RTOS+interrupt+queue structure using FreeRTOS to schedule tasks an
         │
         ▼ xQueueReceive()  receives the bytes from stdin after the ring buffer pointer moves, if the pointer did-not move the task is slept
         │
-        ▼ lcd_*() lcd driver handles the framebuffer console and a standard T9 input system that was clean-room reverse engineered by using it alot
+        ▼ lcd_*() lcd driver handles the framebuffer console and a standard T9 input algorithim that was clean-room reverse engineered through visual observation and anecdotal experience(no code/debugger/emulator was used) (full details in docs/KEYPAD.md)
 [LCD (output)]
         │
         ▼ user sees the output of the program/keypad preview/game
