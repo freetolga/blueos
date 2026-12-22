@@ -31,19 +31,19 @@ BlueOS uses a RTOS+interrupt+queue structure using FreeRTOS to schedule tasks an
         ▼
 [vTaskKeypad (FreeRTOS Queue)]
         ▼
-[third_party/microrl/src/microrl.c (custom fork with CMakeFile and config.h)] ──► [JerryScript VM / core/js_runner.c]
+[third_party/microrl/src/microrl.c (custom fork with CMakeFile and config.h)]
         │
-        ▼  microrl stdin
+        ▼  microrl stdin(passed as pointer from input_write_box[])
         │
         ▼ xQueueReceive() (blocks task, allows wfi / tickless-idle)
-[core/js_repl.c] ──► [JerryScript VM / core/js_runner.c]
+[core/js_repl.c]
         │
-        ▼ stdin() call finishes and the REPL line gets fed into the interpreter
+        ▼ The REPL's stdin() gets unblocked, finishes and the REPL line gets fed into the interpreter for evaluation
         │
         ▼ xQueueSend() the output gets sent to the display driver
-[Display Driver Task] ──► [LCD]
+[Display Driver Task]
         │
-        ▼ xQueueReceive()  receives the bytes from stdin after the ring buffer pointer moves, if the pointer did-not move the task is slept
+        ▼ xQueueReceive()  receives the bytes from output_write_box[] after the ring buffer pointer moves, if the pointer did-not move the task is slept
         │
         ▼ lcd_*() lcd driver handles the framebuffer console and a standard T9 input algorithim that was clean-room reverse engineered through visual observation and anecdotal experience(no code/debugger/emulator was used) (full details in docs/KEYPAD.md)
 [LCD (output)]
