@@ -74,6 +74,22 @@ BlueOS uses a RTOS+interrupt+queue structure using FreeRTOS to schedule tasks an
 
 
 ## directory-structure
+````
+blueos/
+|-- api/              # Native JS API definitions (#ifdef BLUEOS_SIM separation)
+|-- apps/             # User-space apps and sample JS code
+|-- arch/             # Machine-dependent code and platform ports
+|-- cmake/            # CMake toolchain and port build scripts
+|-- core/             # Entry point and core kernel-space tasks (js_runner.c, js_repl.c, etc.)
+|-- docs/             # Subsystem documentation (KEYPAD.md, DISPLAY.md, JS_RUNTIME.md, PORTING.md)
+|-- include/          # Header files for core/
+|-- sim/              # Host simulator target
+|-- third_party/      # External dependencies (fpdoom, microrl, FreeRTOS, JerryScript, etc.)
+|-- CMakeLists.txt    # Top-level CMake build configuration
+|-- DESIGN.md         # High-level architecture and design overview
+|-- README.md         # Build, flash, and run instructions
+`-- qemu.sh           # Helper script to launch the patched QEMU build
+````
 - Machine dependant code lives in `arch/`
 - Machine independant(mostly filesystem) drivers lives in `drivers/` but may only call common interfaces and expose common interfaces
 - The entry-point and core functionality live in `core/`
