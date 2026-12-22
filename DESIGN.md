@@ -9,8 +9,36 @@ BlueOS uses a RTOS+interrupt+queue structure using FreeRTOS to schedule tasks an
 
 - Ring Buffers were choosen to eliminate large static buffers to save on RAM usage and also to to make a fully interrupt-driven keypad system
 
-- Kernel-space apps are also FreeRTOS tasks(like `core/js_runner.c` or `core/js_repl.c`) they may not depend on any machine specific details but only the common driver-API
-`js_runner.c` handles
+- Kernel-space apps are also FreeRTOS tasks (like `core/js_runner.c` and `core/js_repl.c`); they may not depend on any machine-specific details and may only use the common driver API:
+  - `core/js_runner.c` registers the native api functions in `api/js_native_api.c`, loading/executing `.js` scripts from the filesystem, and managing script execution lifecycle from sd-card by capturing and relasing key mutexes like `keypad_mutex` or `lcd_mutex` to direct all input and output to the script due to the possibility of interractive scripts(like a simple game).
+  - `core/js_repl.c` handles the interactive REPL loop, reading `stdin` using `microrl` lines from the input queue, evaluating expressions via JerryScript, and forwarding output to the output(stdout) ring buffer called `output_write_box` in code.
+
+## Data Flow (Keypad & REPL)
+```text
+[Keypad IRQ / ISR]
+        │  xQueueSendFromISR()
+        ▼
+[vTaskKeypad (FreeRTOS Queue)]
+        ▼
+[third_party/microrl/src/microrl.c (custom fork with CMakeFile and config.h)] ──► [JerryScript VM / core/js_runner.c]
+        │
+        ▼  microrl stdin
+        │
+        ▼ xQueueReceive() (blocks task, allows wfi / tickless-idle)
+[core/js_repl.c] ──► [JerryScript VM / core/js_runner.c]
+        │
+        ▼ stdin() call finishes and the REPL line gets fed into the interpreter
+        │
+        ▼ xQueueSend() the output gets sent to the display driver
+[Display Driver Task] ──► [LCD]
+        │
+        ▼ xQueueReceive()  receives the bytes from stdin after the ring buffer pointer moves, if the pointer did-not move the task is slept
+        │
+        ▼ lcd_*() lcd driver handles the framebuffer console and a standard T9 input system that was clean-room reverse engineered by using it alot
+[LCD (output)]
+        │
+        ▼ user sees the output of the program/keypad preview/game
+```
 
 - User-space apps are written as JerryScript-compatible .js files with select functionality written in Kernel-space C
 
