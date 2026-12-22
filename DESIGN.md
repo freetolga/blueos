@@ -1,5 +1,16 @@
 # BlueOS Design Overview
 
+## documentation-structure
+For any specific implementation details refer to the accompanying documentation
+```
+docs/
+├── KEYPAD.md             
+├── DISPLAY.md            
+├── JS_RUNTIME.md         
+└── PORTING.md            
+```
+
+
 ## general-design
 BlueOS uses a RTOS+interrupt+queue structure using FreeRTOS to schedule tasks and manage ring-buffers across tasks, each driver whether machine depedant or not is a FreeRTOS task
 
