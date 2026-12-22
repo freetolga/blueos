@@ -1,5 +1,22 @@
 # BlueOS Design Overview
 
+## definition-mission-statement
+
+BlueOS is a scientific programmable graphing calculator OS for the SM-B310E feature-phone, it aims to repurpose the hardware to replace the conventionally bulky exam calculators and distracting smartphone apps while being easy to spot and collect during exams to minimize ethical and environmental concerns
+
+## goals-and-releases
+- The `1.x` release-series are and will-be based on FreeRTOS+JerryScript
+- For `2.x` different architecture & platform ideas such-as `STM32F411CEU6` or `uCLinux` will be discussed and finalized
+
+## branching-approach
+- Always keep master clean
+- Draft your features in mergable `feature/*` branches and use PRs to track progress
+- Merge 1 feature into master at a time and resolve all conflicts and stability-test before branching to a new minor version
+- Major versions indicate significant breaking changes and/or rewrites
+- Minor versions indicate a strong backward compatibility while adding new features
+- Revisions only fix bugs in said Minor version
+- Make a new Minor release after the planned features are implemented
+
 ## documentation-structure
 For any specific implementation details refer to the accompanying documentation
 ```
