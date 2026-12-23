@@ -1,29 +1,54 @@
-# blue-os
 
-idk another os for b310e that im making with my own learning
+# BlueOS
 
-**NOTE**: this project is based on modified fpdoom code
-[https://github.com/ilyakurdyukov/fpdoom]
+BlueOS is a JavaScript-based programmable calculator OS. It uses the **FreeRTOS** kernel to schedule tasks and **JerryScript** to execute JS code in a dedicated task.
 
+> **Note:** This project imports and modifies code from [fpdoom](https://github.com/ilyakurdyukov/fpdoom). Files excluded from cleanup were imported directly from `third_party/`.
+>
+> **TODO:** Rebase and import the [QEMU-fork](https://github.com/Flee-Time/SM-B310E) under `third_party/`.
 
-## how to build
+## How to Build
 
+### 1. Prepare the Docker Environment
+The BlueOS build image is based on **Debian 14 (forky)** (currently testing) to pull in `picolibc`.
+
+* **TODO:** Upload prebuilt image to GitHub Container Registry:
+  ```bash
+  docker pull ghcr.io/freetolga/blueos-docker/<image-tag>
+  ```
+* Enter the container with the repository mounted:
+  ```bash
+  docker run --rm -it -v "$(pwd):/work" -w /work <image-name> bash
+  ```
+
+### 2. Configure with CMake
+```bash
+cmake -S . -B build <options> -DCHIP=3 -DCMAKE_TOOLCHAIN_FILE=cmake/fpdoom-modern.cmake
 ```
-sudo apt install gcc-arm-none-eabi g++-arm-none-eabi
+
+**Available Options:**
+* `-DLIBC_SDIO=<N>` — SD card-based `stdio` mode: `0` disables it, `3` enables it (independent of SoC).
+* `-DLTO=1` — Enables global Link-Time Optimization. *(Note: JerryScript's own LTO flag does not work properly; use this instead.)*
+* `-DCHIP=3` — *(Deprecated)* Historically selected the chip for the `fpdoom` HAL. Now SC6530-only; always pass `-DCHIP=3`.
+* `-DQEMU=1` — *(Deprecated)* Skips `stdio-over-usb` in the `fpdoom` HAL to execute immediately after copying to PSRAM.
+
+### 3. Compile
+```bash
+make -C build
 ```
 
-### choose one of the I/O modes
-LIBC_SDIO=0 -> usb booting, libc-server console and file access
-LIBC_SDIO=3 -> installation to sd card, sd card file access
-QEMU=1 -> build for qemu
+This generates `build/blueos.bin`.
 
-### choose your chip
-CHIP=1-3
+## Running
 
-### optional flags
-LTO=1 - enables link time optimization(smaller and faster binary)
-
-
+### On Device
+Flash and run using `spreadtrum_flash` *(TODO: add link)*:
+```bash
+./spd_dump <arguments>
 ```
-cmake -B build_sc6530_modern -S . -DCMAKE_TOOLCHAIN_FILE=./cmake/fpdoom-modern.cmake -DLIBC_SDIO=3 -DQEMU=1 -DCHIP=3
+
+### In QEMU
+Using the patched QEMU build *(TODO: add link)*, adjust the paths in `qemu.sh` and run:
+```bash
+bash qemu.sh
 ```
