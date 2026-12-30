@@ -54,20 +54,21 @@ add_subdirectory(${THIRD_PARTY}/microrl)
 
 # 4b. jerryscript motoru
 #set(JERRY_PROFILE "es5.1" CACHE STRING "" FORCE)
-set(JERRY_MATH ON CACHE BOOL "" FORCE)
+set(JERRY_MATH OFF CACHE BOOL "" FORCE)
 set(JERRY_SYSTEM_ALLOCATOR ON CACHE BOOL "" FORCE)
 set(JERRY_ERROR_MESSAGES OFF CACHE BOOL "" FORCE)
 set(JERRY_LINE_INFO OFF CACHE BOOL "" FORCE)
 set(JERRY_CMDLINE OFF CACHE BOOL "" FORCE)
-set(JERRY_PORT_DEFAULT OFF CACHE BOOL "" FORCE)
+set(JERRY_PORT_DEFAULT ON CACHE BOOL "" FORCE)
 add_subdirectory(third_party/jerryscript)
 target_compile_options(jerry-core PRIVATE -Wno-error)
 target_compile_options(jerry-core PRIVATE
-    $<$<COMPILE_LANGUAGE:C>:${COMMON_CFLAGS} -std=c99 -pedantic -Wno-error=missing-declarations -Wno-error=unterminated-string-initialization> 
+    $<$<COMPILE_LANGUAGE:C>:${COMMON_CFLAGS} -mfloat-abi=soft -std=c99 -pedantic -Wno-error=missing-declarations -Wno-error=unterminated-string-initialization> 
 )
-# 4c. picolibc
-set(__THREAD_LOCAL_STORAGE 0)
-add_subdirectory("${THIRD_PARTY}/picolibc")
+target_compile_options(jerry-port-default PRIVATE -Wno-error)
+target_compile_options(jerry-port-default PRIVATE
+    $<$<COMPILE_LANGUAGE:C>:${COMMON_CFLAGS} -mfloat-abi=soft -std=c99 -pedantic -Wno-error=missing-declarations -Wno-error=unterminated-string-initialization> 
+)
 
 # 4d. spleentt font
 set(SPLEENTT_DIR "${CMAKE_SOURCE_DIR}/third_party/spleentt-5x8-font")
@@ -103,7 +104,7 @@ add_executable(blueos.elf
 set_target_properties(blueos.elf PROPERTIES SUFFIX "")
 
 target_compile_options(blueos.elf PRIVATE
-    $<$<COMPILE_LANGUAGE:C>:${COMMON_CFLAGS} -std=c99 -pedantic -DSDIO_USE_DMA=0 -DSDIO_HIGHSPEED=0>
+    $<$<COMPILE_LANGUAGE:C>:${COMMON_CFLAGS} ${ARCH_CFLAGS} -mfloat-abi=soft -std=c99 -pedantic -DSDIO_USE_DMA=0 -DSDIO_HIGHSPEED=0>
     $<$<COMPILE_LANGUAGE:ASM>:${ARCH_CFLAGS}>
     $<$<COMPILE_LANGUAGE:ASM>:-Wa,-I${CMAKE_CURRENT_SOURCE_DIR}/arch/sc6530>
 )
@@ -123,10 +124,12 @@ target_link_options(blueos.elf PRIVATE ${ARCH_LFLAGS} -Wl,--orphan-handling=warn
 target_link_libraries(blueos.elf PRIVATE
     freertos_kernel
     freertos_config
-    gcc
-    c
     jerry-core
+    jerry-port-default
     microrl
+    m
+    c
+    /usr/lib/gcc/arm-none-eabi/15/thumb/nofp/libgcc.a
 )
 
 # final binary

@@ -9,7 +9,6 @@ set(ARCH_CFLAGS
     -fno-unwind-tables -fno-asynchronous-unwind-tables
     -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0
 )
-
 if(NOT LIBC_SDIO EQUAL 0)
     list(APPEND ARCH_CFLAGS -DLIBC_SDIO=${LIBC_SDIO} -DFAT_WRITE=1)
 endif()
