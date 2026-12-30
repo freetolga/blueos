@@ -3,7 +3,7 @@
 
 BlueOS is a JavaScript-based programmable calculator OS. It uses the **FreeRTOS** kernel to schedule tasks and **JerryScript** to execute JS code in a dedicated task.
 
-**URGENT WARNING: UNTIL I INVESTIGATE THE ROOT CAUSE DO NOT USE BLUEOS ON BATTERY POWER MY BATTERY HAS EXPANDED AFTER OVERDISCHARGING**
+**URGENT WARNING: UNTIL I FIND THE ROOT CAUSE(natural vs blueos caused) AND TAKE PRECAUTIONS, DO NOT USE BLUEOS ON BATTERY POWER!!! MY BATTERY HAS EXPANDED AFTER OVERDISCHARGING, YOU HAVE BEEN WARNED**
 
 > **Note:** This project imports and modifies code from [fpdoom](https://github.com/ilyakurdyukov/fpdoom). Files excluded from cleanup were imported directly from `third_party/`.
 >
